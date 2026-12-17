@@ -1862,8 +1862,16 @@
     let groundScene, groundCamera, groundRenderer, groundCamCtrl;
     let gSunMesh, gSunGlow, gSunRayLine, gMoonGroup, gMoonMesh, gMoonDirLight, gMoonRayLine, gMoonOrbitGroup;
     let gAxesGroup, gRefTracksGroup, gActiveTrackGroup, gHorizonMarkersGroup, gObserverFxGroup;
+    let gAmbientLight, gHorizonDiskMat;
     let groundDirectHaloMesh = null;
     const GROUND_FIG_SCALE = 1.65;
+    const SKY_COL_NIGHT = new THREE.Color(0x050a18);
+    const SKY_COL_TWILIGHT = new THREE.Color(0x3a2a47);
+    const SKY_COL_DAY_LOW = new THREE.Color(0x1b4d80);
+    const SKY_COL_DAY_HIGH = new THREE.Color(0x286aa8);
+    const DISK_COL_NIGHT = new THREE.Color(0x053428);
+    const DISK_COL_DAY = new THREE.Color(0x0d7a58);
+    const gSkyTmpColor = new THREE.Color();
 
     function initGroundScene() {
       const host = document.getElementById('ground-canvas-host');
@@ -1886,7 +1894,8 @@
         lookAt: new THREE.Vector3(0, 1.4, 0)
       });
 
-      groundScene.add(new THREE.AmbientLight(0x475569, 0.65));
+      gAmbientLight = new THREE.AmbientLight(0x64748b, 0.85);
+      groundScene.add(gAmbientLight);
       gMoonDirLight = new THREE.DirectionalLight(0xfffbeb, 2.2);
       gMoonDirLight.position.set(10, 10, 0);
       groundScene.add(gMoonDirLight);
@@ -1895,7 +1904,8 @@
       const hGrp = new THREE.Group();
       const dGeo = new THREE.CircleGeometry(SKY_R, 96);
       dGeo.rotateX(-Math.PI / 2);
-      hGrp.add(new THREE.Mesh(dGeo, new THREE.MeshBasicMaterial({ color: 0x064e3b, transparent: true, opacity: 0.44, side: THREE.DoubleSide })));
+      gHorizonDiskMat = new THREE.MeshBasicMaterial({ color: 0x064e3b, transparent: true, opacity: 0.48, side: THREE.DoubleSide });
+      hGrp.add(new THREE.Mesh(dGeo, gHorizonDiskMat));
 
       const rPts = [];
       for (let i = 0; i <= 128; i++) {
@@ -2148,6 +2158,29 @@
             addGroundAzimuthSector(gHorizonMarkersGroup, setA >= 0 ? Math.PI : -Math.PI, setA, 0xf43f5e);
           }
         }
+      }
+
+      // 地面視角天空與地平盤隨太陽仰角自然呈現「深夜 → 晨昏 → 晴空白天」明暗變化
+      const alt = basis.altDeg;
+      if (alt <= -12) {
+        gSkyTmpColor.copy(SKY_COL_NIGHT);
+      } else if (alt < 0) {
+        gSkyTmpColor.lerpColors(SKY_COL_NIGHT, SKY_COL_TWILIGHT, (alt + 12) / 12);
+      } else if (alt < 12) {
+        gSkyTmpColor.lerpColors(SKY_COL_TWILIGHT, SKY_COL_DAY_LOW, alt / 12);
+      } else {
+        gSkyTmpColor.lerpColors(SKY_COL_DAY_LOW, SKY_COL_DAY_HIGH, clamp((alt - 12) / 33, 0, 1));
+      }
+      groundScene.background.copy(gSkyTmpColor);
+      if (groundScene.fog) groundScene.fog.color.copy(gSkyTmpColor);
+
+      const dayFactor = clamp((alt + 6) / 24, 0, 1);
+      if (gHorizonDiskMat) {
+        gHorizonDiskMat.color.lerpColors(DISK_COL_NIGHT, DISK_COL_DAY, dayFactor);
+        gHorizonDiskMat.opacity = 0.42 + dayFactor * 0.14;
+      }
+      if (gAmbientLight) {
+        gAmbientLight.intensity = 0.55 + dayFactor * 0.5;
       }
 
       const sunPos = new THREE.Vector3(basis.s_E * SKY_R, basis.s_U * SKY_R, -basis.s_N * SKY_R);
