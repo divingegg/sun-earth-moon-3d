@@ -443,7 +443,7 @@
             <button type="button" data-eclipse-preset="solar_partial" class="eclipse-preset-btn min-h-[40px] px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-orange-200 font-semibold text-xs transition">🌗 日偏食</button>
             <button type="button" data-eclipse-preset="lunar_total" class="eclipse-preset-btn min-h-[40px] px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-red-200 font-semibold text-xs transition">🔴 月全食</button>
             <button type="button" data-eclipse-preset="lunar_partial" class="eclipse-preset-btn min-h-[40px] px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-sky-200 font-semibold text-xs transition">🌘 月偏食</button>
-            <button type="button" id="btn-eclipse-tilt-toggle" class="min-h-[40px] px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-cyan-500/50 text-cyan-200 font-semibold text-xs transition">📐 ±5.1° 非食季</button>
+            <button type="button" id="btn-eclipse-tilt-toggle" class="min-h-[40px] px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-semibold text-xs transition">📐 切到無食對照</button>
             <button type="button" id="btn-eclipse-full-orbit" class="min-h-[40px] px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-emerald-500/50 text-emerald-200 font-semibold text-xs transition">🔄 完整360°公轉</button>
           </div>
 
@@ -3819,10 +3819,10 @@
         if (tiltToggleBtn) {
           tiltToggleBtn.className = isOffSeason
             ? 'min-h-[40px] px-2.5 rounded-xl bg-cyan-500/25 border border-cyan-400/80 text-cyan-200 font-bold text-xs transition'
-            : 'min-h-[40px] px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-cyan-500/50 text-cyan-200 font-semibold text-xs transition';
+            : 'min-h-[40px] px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-semibold text-xs transition';
           tiltToggleBtn.textContent = !isOffSeason
-            ? '📐 ±5.1° 非食季'
-            : (d.newLatDeg > 0 ? '📐 朔上/望下（點擊反轉）' : '📐 朔下/望上（點擊回食季）');
+            ? '📐 切到無食對照'
+            : (d.newLatDeg > 0 ? '📐 無食中（朔上/望下）' : '📐 無食中（朔下/望上）');
         }
         const fullBtn = document.getElementById('btn-eclipse-full-orbit');
         if (fullBtn) {
