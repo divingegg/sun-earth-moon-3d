@@ -1479,24 +1479,41 @@
 
     function getObserverSpaceBasis(latDeg, decDeg, hour) {
       const lat = latDeg * DEG2RAD;
-      const dec = decDeg * DEG2RAD;
+      const eps = getEffectiveTilt() * DEG2RAD;
+      const theta = (180 - state.orbitDeg) * DEG2RAD;
       const H = (hour - 12.0) * 15.0 * DEG2RAD;
 
-      const U_local = new THREE.Vector3(Math.cos(lat) * Math.cos(H), Math.sin(lat), -Math.cos(lat) * Math.sin(H)).normalize();
-      const E_local = new THREE.Vector3(-Math.sin(H), 0, -Math.cos(H)).normalize();
-      const N_local = new THREE.Vector3(-Math.sin(lat) * Math.cos(H), Math.cos(lat), Math.sin(lat) * Math.sin(H)).normalize();
-
-      const rotZ = new THREE.Euler(0, 0, -dec, 'XYZ');
-      const U_world = U_local.clone().applyEuler(rotZ).normalize();
-      const E_world = E_local.clone().applyEuler(rotZ).normalize();
-      const N_world = N_local.clone().applyEuler(rotZ).normalize();
+      // 地軸永遠維持 eps (23.5°) 傾斜，並依公轉位置繞 Y 軸旋轉對齊太陽固定在 +X 的座標系
       const S_world = new THREE.Vector3(1, 0, 0);
+      const u_y = new THREE.Vector3(
+        Math.cos(theta) * Math.sin(eps),
+        Math.cos(eps),
+        -Math.sin(theta) * Math.sin(eps)
+      ).normalize();
+      const u_z = new THREE.Vector3().crossVectors(S_world, u_y).normalize();
+      const u_x = new THREE.Vector3().crossVectors(u_y, u_z).normalize();
+
+      const U_world = new THREE.Vector3()
+        .addScaledVector(u_x, Math.cos(lat) * Math.cos(H))
+        .addScaledVector(u_y, Math.sin(lat))
+        .addScaledVector(u_z, -Math.cos(lat) * Math.sin(H))
+        .normalize();
+      const E_world = new THREE.Vector3()
+        .addScaledVector(u_x, -Math.sin(H))
+        .addScaledVector(u_z, -Math.cos(H))
+        .normalize();
+      const N_world = new THREE.Vector3()
+        .addScaledVector(u_x, -Math.sin(lat) * Math.cos(H))
+        .addScaledVector(u_y, Math.cos(lat))
+        .addScaledVector(u_z, Math.sin(lat) * Math.sin(H))
+        .normalize();
 
       const s_U = S_world.dot(U_world);
       const altDeg = Math.asin(clamp(s_U, -1, 1)) * RAD2DEG;
 
       return {
-        H, U_world, E_world, N_world, S_world,
+        H, u_x, u_y, u_z,
+        U_world, E_world, N_world, S_world,
         s_E: S_world.dot(E_world),
         s_U,
         s_N: S_world.dot(N_world),
@@ -1521,7 +1538,8 @@
       spaceDirectHaloMesh = null;
       if (!showClose) return;
 
-      earthTiltGroup.rotation.set(0, 0, -state.dec * DEG2RAD);
+      const tiltMat = new THREE.Matrix4().makeBasis(basis.u_x, basis.u_y, basis.u_z);
+      earthTiltGroup.quaternion.setFromRotationMatrix(tiltMat);
       earthSpinGroup.rotation.y = basis.H;
 
       clearGroup(observerLocalGroup);
