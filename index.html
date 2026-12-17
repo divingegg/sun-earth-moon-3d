@@ -851,8 +851,20 @@
     };
 
     const ECLIPSE_VIS_INC_RAD = (5.1 * 2.8) * DEG2RAD; // 太空視覺放大為 14.3° 以看清 5.1° 白道傾角
+    const ECLIPSE_ORBIT_A = 9.2;
+    const ECLIPSE_ORBIT_E = 0.20;
+    const ECLIPSE_ORBIT_B = ECLIPSE_ORBIT_A * Math.sqrt(1 - ECLIPSE_ORBIT_E * ECLIPSE_ORBIT_E);
+    const ECLIPSE_ORBIT_C = ECLIPSE_ORBIT_A * ECLIPSE_ORBIT_E;
+    const ECLIPSE_R_MIN = ECLIPSE_ORBIT_A * (1 - ECLIPSE_ORBIT_E); // 7.36 近地點
+    const ECLIPSE_R_MAX = ECLIPSE_ORBIT_A * (1 + ECLIPSE_ORBIT_E); // 11.04 遠地點
 
-    function getEclipseMoonPos3D(thetaDeg, nodeDeg, R) {
+    function getEclipseOrbitRadius(thetaDeg, apsisDeg) {
+      const nu = (thetaDeg - apsisDeg) * DEG2RAD;
+      return (ECLIPSE_ORBIT_A * (1 - ECLIPSE_ORBIT_E * ECLIPSE_ORBIT_E)) / (1 + ECLIPSE_ORBIT_E * Math.cos(nu));
+    }
+
+    function getEclipseMoonPos3D(thetaDeg, nodeDeg, apsisDeg) {
+      const R = getEclipseOrbitRadius(thetaDeg, apsisDeg);
       const nodeRad = nodeDeg * DEG2RAD;
       const u = (thetaDeg - nodeDeg) * DEG2RAD;
       const xp = Math.cos(u) * R;
@@ -885,9 +897,7 @@
     function computeEclipseDiagnostics() {
       const isFullOrbit = state.eclipseMotionMode === 'full';
       const nodeDeg = ((state.eclipseNodeDeg % 360) + 360) % 360;
-      const distKm = 36.3 + state.eclipseMoonDist * 4.2; // 36.3 ~ 40.5 萬 km
-      const distLabel = state.eclipseMoonDist < 0.35 ? '近地點' : state.eclipseMoonDist > 0.65 ? '遠地點' : '平均距離';
-      const moonToSunRatio = 1.065 - 0.155 * state.eclipseMoonDist; // 近地點 1.065 (>1全食), 遠地點 0.910 (<1環食)
+      const apsisDeg = state.eclipseMoonDist * 180; // 0°=近地點朝向太陽(日全食), 180°=遠地點朝向太陽(日環食)
 
       // 決定月球當前的真實軌道角 thetaDeg (0°=朔, 90°=上弦, 180°=望, 270°=下弦)
       let thetaDeg;
@@ -914,6 +924,12 @@
           : (180 + state.eclipseProgress * 20 + 360) % 360;
       }
 
+      const curOrbitR = getEclipseOrbitRadius(thetaDeg, apsisDeg);
+      const effDistNorm = clamp((curOrbitR - ECLIPSE_R_MIN) / (ECLIPSE_R_MAX - ECLIPSE_R_MIN), 0, 1);
+      const distKm = 36.3 + effDistNorm * 4.2; // 36.3 ~ 40.5 萬 km
+      const distLabel = effDistNorm < 0.35 ? '近地點' : effDistNorm > 0.65 ? '遠地點' : '平均距離';
+      const moonToSunRatio = 1.065 - 0.155 * effDistNorm; // 近地點 1.065 (>1全食), 遠地點 0.910 (<1環食)
+
       // 真實黃緯：β = 5.1° * sin(θ - Ω)，有正（黃道上方/北）也有負（黃道下方/南）！
       const moonLatDeg = 5.1 * Math.sin((thetaDeg - nodeDeg) * DEG2RAD);
       const newLatDeg = 5.1 * Math.sin((0 - nodeDeg) * DEG2RAD);
@@ -927,7 +943,7 @@
         const seasonNear = Math.abs(newLatDeg) < 1.2;
         return {
           groundMode: 'transit', isSolar: false, isFullOrbit,
-          thetaDeg, nodeDeg, moonLatDeg, newLatDeg, fullLatDeg, dirWord,
+          thetaDeg, nodeDeg, apsisDeg, moonLatDeg, newLatDeg, fullLatDeg, dirWord,
           distKm, distLabel, moonToSunRatio, phaseAngle,
           obscuration: 0, umbraCov: 0,
           status: 'transit',
@@ -989,7 +1005,7 @@
 
         return {
           groundMode: 'solar', isSolar: true, isFullOrbit,
-          thetaDeg, nodeDeg, moonLatDeg, newLatDeg, fullLatDeg, dirWord,
+          thetaDeg, nodeDeg, apsisDeg, moonLatDeg, newLatDeg, fullLatDeg, dirWord,
           distKm, distLabel, moonToSunRatio,
           rSun, rMoon, dx, dy, sep, obscuration,
           status, typeName, stageName, reason
@@ -1043,7 +1059,7 @@
 
         return {
           groundMode: 'lunar', isSolar: false, isFullOrbit,
-          thetaDeg, nodeDeg, moonLatDeg, newLatDeg, fullLatDeg, dirWord,
+          thetaDeg, nodeDeg, apsisDeg, moonLatDeg, newLatDeg, fullLatDeg, dirWord,
           distKm, distLabel, moonToSunRatio,
           rMoon, rUmbra, rPenumbra, dx, dy, sep,
           obscuration: umbraCov, umbraCov, penumbraCov,
@@ -2483,32 +2499,43 @@
 
       const isFull = diag.isFullOrbit;
       const isSolar = diag.isSolar;
-      const moonOrbitR = (isFull || isSolar)
-        ? (7.4 + state.eclipseMoonDist * 3.0)
-        : (8.6 + state.eclipseMoonDist * 1.4);
 
-      // 白道面永遠保持 5.1° 傾斜，旋轉交點線朝向（nodeDeg）
-      eclipseOrbitLine.scale.set(moonOrbitR, 1, moonOrbitR);
-      eclipseNodeLine.scale.set(moonOrbitR, 1, 1);
-      eclipseAscNodeDot.position.set(moonOrbitR, 0, 0);
-      eclipseDescNodeDot.position.set(-moonOrbitR, 0, 0);
-      eclipseHighLbl.position.set(0, 0.85, -moonOrbitR);
-      eclipseLowLbl.position.set(0, -0.85, moonOrbitR);
+      // 固定大小之橢圓白道（地球位於焦點，透過旋轉近/遠地點方向表現近地點日全食 vs 遠地點日環食）
+      const phi = (diag.apsisDeg - diag.nodeDeg) * DEG2RAD;
+      eclipseOrbitLine.rotation.y = phi;
+      eclipseOrbitLine.scale.set(ECLIPSE_ORBIT_A, 1, ECLIPSE_ORBIT_B);
+      eclipseOrbitLine.position.set(-ECLIPSE_ORBIT_C * Math.cos(phi), 0, ECLIPSE_ORBIT_C * Math.sin(phi));
+
+      const rAsc = getEclipseOrbitRadius(diag.nodeDeg, diag.apsisDeg);
+      const rDesc = getEclipseOrbitRadius(diag.nodeDeg + 180, diag.apsisDeg);
+      const rHigh = getEclipseOrbitRadius(diag.nodeDeg + 90, diag.apsisDeg);
+      const rLow = getEclipseOrbitRadius(diag.nodeDeg + 270, diag.apsisDeg);
+
+      const nodePosAttr = eclipseNodeLine.geometry.attributes.position;
+      nodePosAttr.setXYZ(0, -rDesc, 0, 0);
+      nodePosAttr.setXYZ(1, rAsc, 0, 0);
+      nodePosAttr.needsUpdate = true;
+      eclipseNodeLine.computeLineDistances();
+
+      eclipseAscNodeDot.position.set(rAsc, 0, 0);
+      eclipseDescNodeDot.position.set(-rDesc, 0, 0);
+      eclipseHighLbl.position.set(0, 0.85, -rHigh);
+      eclipseLowLbl.position.set(0, -0.85, rLow);
       eclipseTiltGroup.rotation.y = diag.nodeDeg * DEG2RAD;
       // 真實物理連動：在太陽固定於 +X 的相對視角下，地球自轉軸與白道面隨公轉同步繞 Y 軸轉動
       if (eclipseEarthGroup) eclipseEarthGroup.rotation.y = diag.nodeDeg * DEG2RAD;
 
-      // 計算月球在真實傾斜白道上的 3D 座標
-      const localMoon = getEclipseMoonPos3D(diag.thetaDeg, diag.nodeDeg, moonOrbitR);
+      // 計算月球在固定橢圓白道上的 3D 座標
+      const localMoon = getEclipseMoonPos3D(diag.thetaDeg, diag.nodeDeg, diag.apsisDeg);
       eclipseMoonGroup.position.copy(localMoon);
       eclipseMoonMesh.lookAt(0, 0, 0);
 
       // 更新交點線與黃白道狀態標籤（僅在交點角或模式變化時重建）
-      const tiltKey = `${Math.round(diag.nodeDeg)}|${moonOrbitR.toFixed(1)}|${isFull ? 'f' : (isSolar ? 's' : 'l')}`;
+      const tiltKey = `${Math.round(diag.nodeDeg)}|${isFull ? 'f' : (isSolar ? 's' : 'l')}`;
       if (tiltKey !== lastEclipseTiltKey) {
         lastEclipseTiltKey = tiltKey;
         // 在白道最高點方向繪製 5.1° 黃白夾角扇形（始終顯示真實 5.1° 傾角）
-        const secR = Math.min(moonOrbitR * 0.65, 5.8);
+        const secR = 5.6;
         const verts = [];
         const segs = 18;
         const perpRad = (diag.nodeDeg + 90) * DEG2RAD;
