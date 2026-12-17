@@ -2261,12 +2261,35 @@
       return { age, phaseAngle, illumPct, name };
     }
 
-    function renderMoon2D(sunPos3D, moonPos3D, phaseAngle) {
+    function renderMoon2D(sunPos3D, moonPos3D, phaseAngle, isAboveHorizon = true) {
       const canvas = document.getElementById('moon-2d-canvas');
       if (!canvas) return;
       const ctx = canvas.getContext('2d');
       const cx = canvas.width / 2, cy = canvas.height / 2, r = 52;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      if (!isAboveHorizon) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fillStyle = '#090d16';
+        ctx.fill();
+        ctx.setLineDash([6, 5]);
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = 'bold 20px system-ui, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('目前', 0, -13);
+        ctx.fillText('看不到', 0, 14);
+        ctx.restore();
+        return;
+      }
+
       const mHat = moonPos3D.clone().normalize();
       const sHat = sunPos3D.clone().normalize();
       let upPlane = new THREE.Vector3(0, 1, 0).addScaledVector(mHat, -mHat.y);
@@ -2414,12 +2437,13 @@
         const s3 = new THREE.Vector3(basis.s_E * SKY_R, basis.s_U * SKY_R, -basis.s_N * SKY_R);
         const m3 = getSkyPos3D(state.lat, mDec, basis.H - mInfo.phaseAngle, SKY_R);
         const alt = Math.asin(clamp(m3.y / SKY_R, -1, 1)) * RAD2DEG;
+        const isAbove = alt >= 0;
         const vb = document.getElementById('hud-moon-vis');
-        vb.className = alt >= 0
+        vb.className = isAbove
           ? 'inline-block text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-          : 'inline-block text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700';
-        vb.textContent = alt >= 0 ? `地平線上（${alt.toFixed(0)}°）` : `地平線下（${alt.toFixed(0)}°）`;
-        renderMoon2D(s3, m3, mInfo.phaseAngle);
+          : 'inline-block text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-900 text-rose-300 border border-rose-500/40';
+        vb.textContent = isAbove ? `地平線上（${alt.toFixed(0)}°）` : '目前看不到（地平線下）';
+        renderMoon2D(s3, m3, mInfo.phaseAngle, isAbove);
       }
 
       document.querySelectorAll('.lat-preset-btn').forEach(btn => {
