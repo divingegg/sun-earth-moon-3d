@@ -1,0 +1,891 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>3D 日地月多年軌道・交點退行 (18.6年) 與近點進動 (8.85年) 模擬器</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100dvh; overflow: hidden;
+      background: #03060f; color: #f1f5f9;
+      font-family: system-ui, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+    }
+    .glass {
+      background: rgba(9, 14, 30, 0.90);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+    }
+    input[type="range"] {
+      -webkit-appearance: none; appearance: none; width: 100%; height: 7px;
+      background: rgba(51, 65, 85, 0.9); border-radius: 999px; outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none; width: 18px; height: 18px;
+      border-radius: 50%; background: #f59e0b; border: 2px solid #fff; cursor: pointer;
+    }
+    .no-scrollbar::-webkit-scrollbar { width: 5px; height: 5px; }
+    .no-scrollbar::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.45); border-radius: 999px; }
+    canvas { display: block; }
+  </style>
+</head>
+<body class="flex flex-col">
+
+  <!-- 頂部標題與核心數據列 -->
+  <header id="orbital-header" class="shrink-0 z-20 px-3 py-2 bg-slate-950/95 border-b border-slate-800/90 flex flex-wrap items-center justify-between gap-2">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <h1 id="orbital-main-title" class="text-sm sm:text-base font-bold text-amber-300 truncate">🌌 多年期日地月軌道・交點退行與近點進動模擬器</h1>
+      <span id="hdr-date-badge" class="shrink-0 text-xs font-bold px-2.5 py-0.5 rounded-lg bg-sky-500/20 text-sky-300 border border-sky-400/40">
+        2026/1/1（第 0.00 年）
+      </span>
+    </div>
+
+    <div class="flex items-center gap-1.5 flex-wrap">
+      <button data-cam="system" class="cam-btn px-2.5 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-bold text-xs transition">🌞 太陽系全景</button>
+      <button data-cam="earth" class="cam-btn px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-semibold text-xs transition">🌍 追蹤地月系統</button>
+      <button data-cam="side" class="cam-btn px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-semibold text-xs transition">📐 黃白道側視</button>
+      <button data-cam="top" class="cam-btn px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-semibold text-xs transition">🧭 北極俯視</button>
+    </div>
+  </header>
+
+  <!-- 主工作區：左側 3D 太空視窗 + 右側 多年週期儀表板 -->
+  <main class="flex-1 min-h-0 flex flex-col lg:flex-row">
+    <!-- 左側 3D 太空視窗 -->
+    <section class="relative flex-1 min-h-[300px] bg-slate-950 overflow-hidden">
+      <div id="space-host" class="w-full h-full"></div>
+
+      <!-- 左上即時天象警示卡 + 簡化線條圖示說明 -->
+      <div class="absolute top-3 left-3 z-10 space-y-1.5 max-w-[340px] pointer-events-none">
+        <div id="event-alert-badge" class="glass rounded-xl px-3 py-2">
+          <div class="flex items-center gap-2">
+            <span id="alert-dot" class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+            <span id="alert-title" class="text-xs sm:text-sm font-bold text-slate-100">一般公轉中</span>
+          </div>
+          <div id="alert-desc" class="mt-0.5 text-[11px] text-slate-300 leading-snug">
+            拖動多年時間軸或加速播放，觀察地球橢圓公轉、18.6年交點退行與8.85年近點進動的交互作用。
+          </div>
+        </div>
+        <div class="glass rounded-xl px-3 py-1.5 text-[11px] text-slate-200 leading-snug space-y-0.5">
+          <div><span class="text-emerald-300 font-bold">🟢 綠線（交點線）</span>：對準太陽＝食季（有日月食），18.6年逆轉</div>
+          <div><span class="text-rose-300 font-bold">🔴 紅虛線（近遠地）</span>：🔴近地＝日全食｜🟣遠地＝日環食，8.85年順轉</div>
+        </div>
+      </div>
+
+      <!-- 左下圖層開關與誇張對照 -->
+      <div class="absolute bottom-3 left-3 z-10 glass rounded-xl px-3 py-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+        <label class="inline-flex items-center gap-1.5 cursor-pointer text-amber-300 font-medium">
+          <input id="chk-exaggerate" type="checkbox" checked class="w-4 h-4 accent-amber-400 rounded" />
+          <span>教學誇張橢圓與傾角（易觀察）</span>
+        </label>
+        <label class="inline-flex items-center gap-1.5 cursor-pointer text-emerald-300 font-medium">
+          <input id="chk-nodes" type="checkbox" checked class="w-4 h-4 accent-emerald-400 rounded" />
+          <span>顯示交點線 ☊—☋ (18.6年逆轉)</span>
+        </label>
+        <label class="inline-flex items-center gap-1.5 cursor-pointer text-rose-300 font-medium">
+          <input id="chk-apsis" type="checkbox" checked class="w-4 h-4 accent-rose-400 rounded" />
+          <span>顯示近／遠地點線 (8.85年順轉)</span>
+        </label>
+      </div>
+    </section>
+
+    <!-- 右側 多年期角度儀表板 & 20年食象時間軸 -->
+    <aside class="w-full lg:w-[420px] xl:w-[460px] shrink-0 bg-slate-900/90 border-t lg:border-t-0 lg:border-l border-slate-800 flex flex-col min-h-0 overflow-y-auto no-scrollbar p-3 space-y-3">
+
+      <!-- 1. 三大角度即時羅盤 (2D Canvas) -->
+      <div class="bg-slate-950/85 rounded-2xl border border-slate-800 p-2.5">
+        <div class="flex items-center justify-between mb-1.5">
+          <h2 class="text-xs font-bold text-cyan-300">🧭 三體角度即時關係盤（黃道北極俯視）</h2>
+          <span id="season-eclipse-pill" class="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-800 text-slate-300">非食季</span>
+        </div>
+        <div class="flex items-center gap-3">
+          <canvas id="compass-canvas" width="210" height="210" class="w-[155px] h-[155px] sm:w-[175px] sm:h-[175px] shrink-0 rounded-xl bg-slate-950 border border-slate-800/80"></canvas>
+          <div class="flex-1 min-w-0 space-y-1.5 text-[11px]">
+            <div class="bg-slate-900/90 rounded-lg p-1.5 border border-slate-800">
+              <div class="text-slate-400">地球公轉位置（四季）</div>
+              <div id="stat-earth" class="font-bold text-amber-300">1/1・近日點附近</div>
+            </div>
+            <div class="bg-slate-900/90 rounded-lg p-1.5 border border-slate-800">
+              <div class="text-slate-400">交點線距太陽（18.6年逆轉）</div>
+              <div id="stat-node" class="font-bold text-emerald-300">0.0°（食季中！）</div>
+            </div>
+            <div class="bg-slate-900/90 rounded-lg p-1.5 border border-slate-800">
+              <div class="text-slate-400">月球近地點朝向（8.85年順轉）</div>
+              <div id="stat-apsis" class="font-bold text-rose-300">0.0°・近地 36.3萬km</div>
+            </div>
+            <div class="bg-slate-900/90 rounded-lg p-1.5 border border-slate-800">
+              <div class="text-slate-400">月球黃緯（偏離黃道）</div>
+              <div id="stat-moonlat" class="font-bold text-sky-300">+0.0°</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. 多年時間軸與倍速播放控制 -->
+      <div class="bg-slate-950/85 rounded-2xl border border-slate-800 p-2.5 space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <button id="btn-play" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition">
+            ▶ 播放時間演變
+          </button>
+          <div class="flex items-center gap-1 flex-wrap">
+            <button data-speed="1" class="spd-btn px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-[11px] text-slate-300">1天/秒</button>
+            <button data-speed="3" class="spd-btn px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-[11px] text-slate-300">3天/秒</button>
+            <button data-speed="30" class="spd-btn px-2 py-1 rounded-lg bg-amber-500/25 border border-amber-400/75 text-[11px] text-amber-200 font-bold">1月/秒</button>
+            <button data-speed="180" class="spd-btn px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-[11px] text-slate-300">半年/秒</button>
+          </div>
+        </div>
+
+        <div class="space-y-1">
+          <div class="flex justify-between text-xs">
+            <span class="text-slate-300 font-medium">時間跨度（2026/1/1 起算 18 年・涵蓋交點退行）</span>
+            <strong id="slider-year-txt" class="text-sky-300">2026/1/1（0.00 年）</strong>
+          </div>
+          <input id="year-slider" type="range" min="0" max="6575" step="0.25" value="0" />
+          <div class="flex justify-between text-[10px] text-slate-400">
+            <span>2026</span>
+            <span>2030</span>
+            <span>2035 (9年)</span>
+            <span>2040</span>
+            <span>2044 (18年)</span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-1.5 pt-1">
+          <button id="btn-next-solar-total" class="px-2 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/60 text-rose-200 text-[11px] font-bold transition">⏭ 找下個日全食</button>
+          <button id="btn-next-solar-annular" class="px-2 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/60 text-amber-200 text-[11px] font-bold transition">⏭ 找下個日環食</button>
+          <button id="btn-next-lunar-total" class="px-2 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 border border-red-400/60 text-red-200 text-[11px] font-bold transition">⏭ 找下個月全食</button>
+        </div>
+      </div>
+
+      <!-- 3. 18年關鍵天象與食季漂移表 -->
+      <div class="bg-slate-950/85 rounded-2xl border border-slate-800 p-2.5 flex-1 min-h-[180px] flex flex-col">
+        <div class="flex items-center justify-between mb-1.5">
+          <h2 class="text-xs font-bold text-emerald-300">📅 2026–2044（18年）日月食時刻表（點擊跳轉）</h2>
+          <span id="event-count-badge" class="text-[10px] text-slate-400">計算中…</span>
+        </div>
+        <div id="timeline-list" class="flex-1 overflow-y-auto no-scrollbar space-y-1 pr-1 text-[11px]"></div>
+      </div>
+
+      <!-- 4. 核心物理週期說明 -->
+      <div class="bg-slate-950/85 rounded-2xl border border-slate-800 p-2.5 text-[11px] text-slate-300 leading-relaxed space-y-1">
+        <div class="font-bold text-amber-300">💡 為什麼太陽・地球・月亮的幾何這麼複雜？</div>
+        <div>• <strong class="text-emerald-300">18.6 年交點退行</strong>：白道交點線每年逆退約 19.3°，導致「食季」每年比前一年提早約 19 天，與春夏秋冬無固定關係。</div>
+        <div>• <strong class="text-rose-300">8.85 年近點進動</strong>：月球橢圓的近地點每年順轉約 40.7°，決定食季發生時撞上近地點（日全食）或遠地點（日環食）。</div>
+        <div>• <strong class="text-sky-300">20 年累積</strong>：這幾個不同步的週期疊加，才讓每次日食月食的時間、季節、種類都不斷變化！</div>
+      </div>
+
+    </aside>
+  </main>
+
+  <script>
+    const DEG2RAD = Math.PI / 180;
+    const RAD2DEG = 180 / Math.PI;
+
+    // 真實天文週期（單位：天），以 2026/1/1 為起點往後推 18 年
+    const START_DATE = new Date(2026, 0, 1, 8, 0, 0); // 2026/1/1 08:00 (臺灣時間)
+    const MAX_DAYS = 6575; // 18 年 (2026/1/1 ~ 2044/1/1)
+    const TROPICAL_YEAR = 365.2422;       // 回歸年（四季）
+    const SYNODIC_MONTH = 29.53059;       // 朔望月（月相）
+    const NODAL_PRECESSION_DAYS = 6798.38;// 18.613 年交點退行週期（逆行）
+    const APSIDAL_PRECESSION_DAYS = 3232.605; // 8.85 年近點進動週期（順行）
+
+    // 2026/1/1 初始天文基準角（對齊 2026 年初實況：2/17 日環食、3/3 月全食）
+    const EPOCH_EARTH_LON = 10.0;
+    const EPOCH_PHASE_DEG = 155.0;
+    const EPOCH_NODE_LON = 239.0;
+    const EPOCH_APSIS_LON = 110.0;
+
+    // 軌道參數
+    const EARTH_A_VIS = 22.0;
+    const MOON_A_VIS = 5.4;
+
+    const state = {
+      days: 0.0,               // 0 ~ 7305 天 (20 年)
+      isPlaying: false,
+      speedDaysPerSec: 30,     // 預設 1 個月/秒
+      camPreset: 'system',     // 'system' | 'earth' | 'side' | 'top'
+      exaggerate: true,        // 誇張橢圓與傾角
+      showNodes: true,
+      showApsis: true
+    };
+
+    function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+    function normDeg(d) { return ((d % 360) + 360) % 360; }
+    function signedDeg(d) { return ((d + 540) % 360) - 180; }
+
+    function getParams() {
+      return {
+        earthE: state.exaggerate ? 0.16 : 0.0167,
+        moonE: state.exaggerate ? 0.26 : 0.0549,
+        moonIncDeg: state.exaggerate ? 14.5 : 5.145
+      };
+    }
+
+    // 計算給定天數 t (自 2026/1/1 起算) 的日地月完整三體幾何狀態
+    function computeSystemState(t) {
+      const p = getParams();
+      // 1. 地球黃經 (0° = 冬至 12/22；2026/1/1 約為 10°，近日點約在 12°)
+      const earthLonDeg = normDeg(EPOCH_EARTH_LON + (t / TROPICAL_YEAR) * 360);
+      const earthNu = (earthLonDeg - 12.0) * DEG2RAD;
+      const earthR_AU = (1 - 0.0167 * 0.0167) / (1 + 0.0167 * Math.cos(earthNu));
+      const earthR_vis = EARTH_A_VIS * (1 - p.earthE * p.earthE) / (1 + p.earthE * Math.cos(earthNu));
+      const earthLonRad = earthLonDeg * DEG2RAD;
+      const earthPos = new THREE.Vector3(
+        Math.cos(earthLonRad) * earthR_vis,
+        0,
+        -Math.sin(earthLonRad) * earthR_vis
+      );
+
+      // 2. 白道升交點黃經（18.6 年逆向退行）
+      const nodeLonDeg = normDeg(EPOCH_NODE_LON - (t / NODAL_PRECESSION_DAYS) * 360);
+
+      // 3. 月球近地點黃經（8.85 年正向進動）
+      const apsisLonDeg = normDeg(EPOCH_APSIS_LON + (t / APSIDAL_PRECESSION_DAYS) * 360);
+
+      // 4. 月球相對於地球的黃經（由太陽黃經 + 朔望月相位決定）
+      const sunFromEarthDeg = normDeg(earthLonDeg + 180);
+      const phaseDeg = normDeg(EPOCH_PHASE_DEG + (t / SYNODIC_MONTH) * 360); // 0=朔, 180=望
+      const moonLonDeg = normDeg(sunFromEarthDeg + phaseDeg);
+
+      // 5. 月球軌道半徑（含真實離心率 0.0549）
+      const moonNu = (moonLonDeg - apsisLonDeg) * DEG2RAD;
+      const moonDistKm = 384400 * (1 - 0.0549 * 0.0549) / (1 + 0.0549 * Math.cos(moonNu));
+      const moonR_vis = MOON_A_VIS * (1 - p.moonE * p.moonE) / (1 + p.moonE * Math.cos(moonNu));
+
+      // 6. 月球在傾斜白道上的 3D 相對位置
+      const uRad = (moonLonDeg - nodeLonDeg) * DEG2RAD;
+      const incVisRad = p.moonIncDeg * DEG2RAD;
+      const incRealRad = 5.145 * DEG2RAD;
+      const moonLatDeg = Math.asin(Math.sin(incRealRad) * Math.sin(uRad)) * RAD2DEG;
+
+      const xp = Math.cos(uRad) * moonR_vis;
+      const yp = Math.sin(uRad) * Math.sin(incVisRad) * moonR_vis;
+      const zp = -Math.sin(uRad) * Math.cos(incVisRad) * moonR_vis;
+      const nRad = nodeLonDeg * DEG2RAD;
+      const cosN = Math.cos(nRad), sinN = Math.sin(nRad);
+      const moonRelPos = new THREE.Vector3(
+        xp * cosN + zp * sinN,
+        yp,
+        -xp * sinN + zp * cosN
+      );
+
+      // 7. 交點線相對於太陽連線的夾角（判斷是否處於食季）
+      const nodeToSunDiff = Math.min(
+        Math.abs(signedDeg(nodeLonDeg - sunFromEarthDeg)),
+        Math.abs(signedDeg(nodeLonDeg + 180 - sunFromEarthDeg))
+      );
+      const inEclipseSeason = nodeToSunDiff <= 17.5;
+
+      // 8. 判斷當前是否發生日食或月食（根據真實幾何角距）
+      const dNew = Math.abs(signedDeg(phaseDeg));
+      const dFull = Math.abs(signedDeg(phaseDeg - 180));
+      let eclipseStatus = null;
+      if (dNew < 4.5 && Math.abs(moonLatDeg) < 1.55) {
+        const isTotal = moonDistKm < 382500; // 近地點附近為日全食，較遠為日環食
+        eclipseStatus = Math.abs(moonLatDeg) < 0.75
+          ? (isTotal ? '日全食' : '日環食')
+          : '日偏食';
+      } else if (dFull < 4.5 && Math.abs(moonLatDeg) < 1.05) {
+        eclipseStatus = Math.abs(moonLatDeg) < 0.45 ? '月全食' : '月偏食';
+      }
+
+      // 9. 西元日期與節氣文字（自 2026/1/1 起算）
+      const curDate = new Date(START_DATE.getTime() + t * 86400000);
+      const fullDateStr = `${curDate.getFullYear()}/${curDate.getMonth() + 1}/${curDate.getDate()}`;
+      const dateStr = `${curDate.getMonth() + 1}/${curDate.getDate()}`;
+      let seasonName = '冬至';
+      if (earthLonDeg >= 15 && earthLonDeg < 75) seasonName = '冬→春';
+      else if (earthLonDeg >= 75 && earthLonDeg < 105) seasonName = '春分';
+      else if (earthLonDeg >= 105 && earthLonDeg < 165) seasonName = '春→夏';
+      else if (earthLonDeg >= 165 && earthLonDeg < 195) seasonName = '夏至';
+      else if (earthLonDeg >= 195 && earthLonDeg < 255) seasonName = '夏→秋';
+      else if (earthLonDeg >= 255 && earthLonDeg < 285) seasonName = '秋分';
+      else if (earthLonDeg >= 285 && earthLonDeg < 345) seasonName = '秋→冬';
+
+      return {
+        earthLonDeg, earthPos, earthR_AU,
+        sunFromEarthDeg, nodeLonDeg, apsisLonDeg,
+        phaseDeg, moonLonDeg, moonLatDeg, moonDistKm, moonR_vis, moonRelPos,
+        nodeToSunDiff, inEclipseSeason, eclipseStatus,
+        fullDateStr, dateStr, seasonName
+      };
+    }
+
+    function getRegionName(lon, lat) {
+      if (lat > 62) return '北極圈周邊';
+      if (lat < -62) return '南極洲周邊';
+      if (lon >= 100 && lon <= 142 && lat >= 10 && lat <= 45) return '東亞／臺灣周邊';
+      if (lon >= 60 && lon < 145) return lat < -10 ? '澳洲／印度洋' : '亞洲／印度洋';
+      if (lon >= 145 || lon < -125) return '太平洋';
+      if (lon >= -125 && lon < -35) return lat > 12 ? '北美洲' : (lat < -10 ? '南美洲' : '中美洲');
+      return lat > 32 ? '歐洲／西亞' : '非洲／大西洋';
+    }
+
+    function getEclipseLocationLabel(t, s, isSolar) {
+      const fracDay = t - Math.floor(t);
+      const subsolarLon = signedDeg(180 - fracDay * 360);
+      const decDeg = Math.asin(clamp(-Math.cos(s.earthLonDeg * DEG2RAD) * Math.sin(23.5 * DEG2RAD), -1, 1)) * RAD2DEG;
+      if (isSolar) {
+        const hitLat = clamp(decDeg + s.moonLatDeg * 42, -75, 75);
+        return getRegionName(subsolarLon, hitLat);
+      } else {
+        const nightCenterLon = signedDeg(subsolarLon + 180);
+        if (Math.abs(signedDeg(121 - nightCenterLon)) < 82) {
+          return '臺灣／東亞夜半球';
+        }
+        return `${getRegionName(nightCenterLon, -decDeg)}夜半球`;
+      }
+    }
+
+    // 預先掃描 2026～2044 (18年) 內所有的真實日食、月食事件，供時間軸點擊跳轉
+    const eclipseEvents = [];
+    function scan18YearEclipses() {
+      eclipseEvents.length = 0;
+      const firstNewDays = ((360 - EPOCH_PHASE_DEG) / 360) * SYNODIC_MONTH;
+      const firstFullDays = ((180 - EPOCH_PHASE_DEG + 360) % 360 / 360) * SYNODIC_MONTH;
+      for (let k = 0; k * SYNODIC_MONTH <= MAX_DAYS; k++) {
+        [firstNewDays + k * SYNODIC_MONTH, firstFullDays + k * SYNODIC_MONTH].forEach((t, idx) => {
+          if (t < 0 || t > MAX_DAYS) return;
+          const s = computeSystemState(t);
+          const isNew = idx === 0;
+          if (isNew && Math.abs(s.moonLatDeg) < 1.35) {
+            const type = Math.abs(s.moonLatDeg) < 0.65
+              ? (s.moonDistKm < 382500 ? '日全食' : '日環食')
+              : '日偏食';
+            const loc = getEclipseLocationLabel(t, s, true);
+            eclipseEvents.push({
+              t, type, loc, fullDate: s.fullDateStr, yr: (t / TROPICAL_YEAR).toFixed(1),
+              season: s.seasonName,
+              dist: Math.round(s.moonDistKm / 1000) / 10
+            });
+          } else if (!isNew && Math.abs(s.moonLatDeg) < 0.98) {
+            const type = Math.abs(s.moonLatDeg) < 0.44 ? '月全食' : '月偏食';
+            const loc = getEclipseLocationLabel(t, s, false);
+            eclipseEvents.push({
+              t, type, loc, fullDate: s.fullDateStr, yr: (t / TROPICAL_YEAR).toFixed(1),
+              season: s.seasonName,
+              dist: Math.round(s.moonDistKm / 1000) / 10
+            });
+          }
+        });
+      }
+      eclipseEvents.sort((a, b) => a.t - b.t);
+    }
+
+    // =========================================================================
+    // Three.js 3D 太空場景
+    // =========================================================================
+    let scene, camera, renderer;
+    let camCtrl = { theta: 0.45, phi: 0.85, radius: 52, target: new THREE.Vector3(0, 0, 0), curLook: new THREE.Vector3(0, 0, 0), dragging: false, lx: 0, ly: 0 };
+    let earthOrbitLine, earthGroup, earthMesh;
+    let lunarSystemGroup, nodeTiltGroup, moonOrbitLine, nodeLine, ascDot, descDot, apsisLine, perigeeDot, apogeeDot, moonMesh;
+    let lastOrbitKey = '';
+
+    function createEarthTex() {
+      const c = document.createElement('canvas'); c.width = 1024; c.height = 512;
+      const x = c.getContext('2d');
+      x.fillStyle = '#0c4a6e'; x.fillRect(0, 0, 1024, 512);
+      const toXY = (lon, lat) => [((lon + 180) / 360) * 1024, ((90 - lat) / 180) * 512];
+      const drawPoly = (pts, color) => {
+        x.fillStyle = color; x.beginPath();
+        pts.forEach(([lon, lat], idx) => {
+          const [px, py] = toXY(lon, lat);
+          if (idx === 0) x.moveTo(px, py); else x.lineTo(px, py);
+        });
+        x.closePath(); x.fill();
+      };
+      drawPoly([[12, 37], [32, 33], [48, 16], [62, 23], [77, 9], [92, 22], [106, 13], [119, 23], [121, 31], [133, 35], [140, 48], [168, 64], [128, 70], [72, 70], [28, 66], [4, 52], [-6, 42]], '#4ade80');
+      // 臺灣位置（亮金色）
+      drawPoly([[120.1, 22.0], [121.6, 22.2], [122.0, 25.1], [121.3, 25.3], [120.2, 23.6]], '#facc15');
+      drawPoly([[-15, 15], [-4, 34], [31, 30], [41, 11], [49, 10], [36, -15], [19, -33], [12, -17], [8, 4], [-7, 6]], '#22c55e');
+      drawPoly([[114, -22], [130, -12], [145, -15], [152, -28], [146, -38], [116, -34]], '#4ade80');
+      drawPoly([[-165, 65], [-135, 58], [-122, 36], [-105, 20], [-82, 9], [-78, 25], [-65, 45], [-55, 52], [-80, 70], [-130, 72]], '#22c55e');
+      drawPoly([[-80, 10], [-60, 5], [-36, -7], [-42, -23], [-55, -35], [-68, -54], [-75, -45], [-81, -5]], '#4ade80');
+      return new THREE.CanvasTexture(c);
+    }
+
+    function createMiniPerson() {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.055, 0.075, 0.22, 12),
+        new THREE.MeshBasicMaterial({ color: 0xf97316 })
+      );
+      body.position.y = 0.11;
+      g.add(body);
+      const head = new THREE.Mesh(
+        new THREE.SphereGeometry(0.065, 14, 12),
+        new THREE.MeshBasicMaterial({ color: 0xfde68a })
+      );
+      head.position.y = 0.27;
+      g.add(head);
+      const pin = new THREE.Mesh(
+        new THREE.RingGeometry(0.09, 0.14, 18),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide })
+      );
+      pin.rotation.x = Math.PI / 2;
+      pin.position.y = 0.015;
+      g.add(pin);
+      return g;
+    }
+
+    function init3D() {
+      const host = document.getElementById('space-host');
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x03060f);
+
+      camera = new THREE.PerspectiveCamera(42, host.clientWidth / Math.max(1, host.clientHeight), 0.1, 500);
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(host.clientWidth, host.clientHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+      host.appendChild(renderer.domElement);
+
+      // 滑鼠／觸控鏡頭控制
+      const dom = renderer.domElement;
+      dom.addEventListener('pointerdown', e => { camCtrl.dragging = true; camCtrl.lx = e.clientX; camCtrl.ly = e.clientY; });
+      window.addEventListener('pointerup', () => camCtrl.dragging = false);
+      window.addEventListener('pointermove', e => {
+        if (!camCtrl.dragging) return;
+        camCtrl.theta -= (e.clientX - camCtrl.lx) * 0.008;
+        camCtrl.phi = clamp(camCtrl.phi - (e.clientY - camCtrl.ly) * 0.008, 0.05, Math.PI - 0.05);
+        camCtrl.lx = e.clientX; camCtrl.ly = e.clientY;
+      });
+      dom.addEventListener('wheel', e => {
+        e.preventDefault();
+        camCtrl.radius = clamp(camCtrl.radius * (1 + e.deltaY * 0.001), 9, 110);
+      }, { passive: false });
+
+      scene.add(new THREE.AmbientLight(0x475569, 0.75));
+      const sunPtLight = new THREE.PointLight(0xfffbeb, 2.5, 160);
+      scene.add(sunPtLight);
+
+      // 星空
+      const sGeo = new THREE.BufferGeometry();
+      const sPos = new Float32Array(900 * 3);
+      for (let i = 0; i < 900; i++) {
+        const r = 130 + Math.random() * 80, t = Math.random() * Math.PI * 2, p = Math.acos(2 * Math.random() - 1);
+        sPos[i * 3] = r * Math.sin(p) * Math.cos(t); sPos[i * 3 + 1] = r * Math.cos(p); sPos[i * 3 + 2] = r * Math.sin(p) * Math.sin(t);
+      }
+      sGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3));
+      scene.add(new THREE.Points(sGeo, new THREE.PointsMaterial({ color: 0xcbd5e1, size: 0.35, transparent: true, opacity: 0.65 })));
+
+      // 太陽
+      const sun = new THREE.Mesh(new THREE.SphereGeometry(2.6, 36, 28), new THREE.MeshBasicMaterial({ color: 0xfde047 }));
+      scene.add(sun);
+      const sunGlow = new THREE.Mesh(new THREE.SphereGeometry(3.8, 32, 24), new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.2, depthWrite: false }));
+      scene.add(sunGlow);
+
+      // 地球公轉軌道
+      earthOrbitLine = new THREE.Line(
+        new THREE.BufferGeometry(),
+        new THREE.LineBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.65 })
+      );
+      scene.add(earthOrbitLine);
+
+      // 地球本體（地軸恆傾斜 23.5°，並於臺灣 23.5°N, 121°E 插上小小人）
+      earthGroup = new THREE.Group();
+      earthGroup.rotation.z = -23.5 * DEG2RAD;
+      scene.add(earthGroup);
+      earthMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(1.15, 40, 30),
+        new THREE.MeshStandardMaterial({ map: createEarthTex(), roughness: 0.65 })
+      );
+      earthGroup.add(earthMesh);
+      const twLat = 23.5 * DEG2RAD, twLon = 121.0 * DEG2RAD;
+      const twNormal = new THREE.Vector3(
+        Math.cos(twLat) * Math.cos(twLon),
+        Math.sin(twLat),
+        -Math.cos(twLat) * Math.sin(twLon)
+      ).normalize();
+      const taiwanPerson = createMiniPerson();
+      taiwanPerson.position.copy(twNormal).multiplyScalar(1.15);
+      taiwanPerson.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), twNormal);
+      earthMesh.add(taiwanPerson);
+
+      const axisLine = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, -1.9, 0), new THREE.Vector3(0, 1.9, 0)]),
+        new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85 })
+      );
+      earthGroup.add(axisLine);
+
+      // 地月系統群組（隨地球移動）
+      lunarSystemGroup = new THREE.Group();
+      scene.add(lunarSystemGroup);
+
+      // 交點線（18.6 年逆行）
+      nodeLine = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-6, 0, 0), new THREE.Vector3(6, 0, 0)]),
+        new THREE.LineBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.9 })
+      );
+      lunarSystemGroup.add(nodeLine);
+      ascDot = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 12), new THREE.MeshBasicMaterial({ color: 0x34d399 }));
+      descDot = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 12), new THREE.MeshBasicMaterial({ color: 0x10b981 }));
+      lunarSystemGroup.add(ascDot, descDot);
+
+      // 傾斜白道面內層（必須用 YXZ 順序：先繞 X 軸傾斜 5.1°，再繞 Y 軸旋轉交點線！）
+      nodeTiltGroup = new THREE.Group();
+      nodeTiltGroup.rotation.order = 'YXZ';
+      lunarSystemGroup.add(nodeTiltGroup);
+
+      const mOrbPts = [];
+      for (let i = 0; i <= 96; i++) {
+        const a = (i / 96) * Math.PI * 2;
+        mOrbPts.push(new THREE.Vector3(Math.cos(a), 0, Math.sin(a)));
+      }
+      moonOrbitLine = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(mOrbPts),
+        new THREE.LineBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.9 })
+      );
+      nodeTiltGroup.add(moonOrbitLine);
+
+      // 近／遠地點線（8.85 年順行）
+      apsisLine = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-1, 0, 0), new THREE.Vector3(1, 0, 0)]),
+        new THREE.LineDashedMaterial({ color: 0xf43f5e, dashSize: 0.25, gapSize: 0.18, transparent: true, opacity: 0.85 })
+      );
+      apsisLine.computeLineDistances();
+      nodeTiltGroup.add(apsisLine);
+      perigeeDot = new THREE.Mesh(new THREE.SphereGeometry(0.19, 16, 12), new THREE.MeshBasicMaterial({ color: 0xf43f5e }));
+      apogeeDot = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 12), new THREE.MeshBasicMaterial({ color: 0xa855f7 }));
+      nodeTiltGroup.add(perigeeDot, apogeeDot);
+
+      // 月球本體（加入月球紋理以呈現同步自轉／永遠同一面朝向地球）
+      const mTexC = document.createElement('canvas'); mTexC.width = 256; mTexC.height = 128;
+      const mCtx = mTexC.getContext('2d');
+      mCtx.fillStyle = '#cbd5e1'; mCtx.fillRect(0, 0, 256, 128);
+      mCtx.fillStyle = '#64748b';
+      [[60, 48, 22, 16], [115, 58, 28, 20], [165, 45, 20, 14], [95, 85, 16, 12], [195, 78, 18, 14]].forEach(([mx, my, rx, ry]) => {
+        mCtx.beginPath(); mCtx.ellipse(mx, my, rx, ry, 0.3, 0, Math.PI * 2); mCtx.fill();
+      });
+      // 在面向地球的正前方加一個明顯小標記，方便觀察潮汐鎖定（同步自轉）
+      mCtx.fillStyle = '#38bdf8';
+      mCtx.beginPath(); mCtx.arc(128, 64, 6, 0, Math.PI * 2); mCtx.fill();
+      moonMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.42, 24, 18),
+        new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(mTexC), roughness: 0.85 })
+      );
+      nodeTiltGroup.add(moonMesh);
+    }
+
+    function rebuildEarthOrbitGeo() {
+      const p = getParams();
+      const pts = [];
+      for (let i = 0; i <= 128; i++) {
+        const lon = (i / 128) * Math.PI * 2;
+        const nu = lon - 12.0 * DEG2RAD;
+        const r = EARTH_A_VIS * (1 - p.earthE * p.earthE) / (1 + p.earthE * Math.cos(nu));
+        pts.push(new THREE.Vector3(Math.cos(lon) * r, 0, -Math.sin(lon) * r));
+      }
+      earthOrbitLine.geometry.dispose();
+      earthOrbitLine.geometry = new THREE.BufferGeometry().setFromPoints(pts);
+    }
+
+    // 2D 角度羅盤（清楚畫出太陽方向、交點線、近地點與黃緯）
+    function renderCompass(s) {
+      const c = document.getElementById('compass-canvas');
+      const ctx = c.getContext('2d');
+      const w = c.width, h = c.height, cx = w / 2, cy = h / 2, R = 76;
+      ctx.clearRect(0, 0, w, h);
+
+      // 外圈黃道
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.35)';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
+
+      // 食季區扇形（太陽方向 ±17.5°）
+      const sunAngle = -s.sunFromEarthDeg * DEG2RAD;
+      ctx.fillStyle = s.inEclipseSeason ? 'rgba(244, 63, 94, 0.22)' : 'rgba(251, 191, 36, 0.08)';
+      [sunAngle, sunAngle + Math.PI].forEach(ang => {
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.arc(cx, cy, R, ang - 17.5 * DEG2RAD, ang + 17.5 * DEG2RAD);
+        ctx.closePath();
+        ctx.fill();
+      });
+
+      // 太陽方向線
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(sunAngle) * (R + 14), cy + Math.sin(sunAngle) * (R + 14));
+      ctx.stroke();
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath(); ctx.arc(cx + Math.cos(sunAngle) * (R + 14), cy + Math.sin(sunAngle) * (R + 14), 5, 0, Math.PI * 2); ctx.fill();
+
+      // 交點線（綠色，18.6年逆轉）
+      if (state.showNodes) {
+        const nAng = -s.nodeLonDeg * DEG2RAD;
+        ctx.strokeStyle = '#34d399';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(nAng) * R, cy + Math.sin(nAng) * R);
+        ctx.lineTo(cx - Math.cos(nAng) * R, cy - Math.sin(nAng) * R);
+        ctx.stroke();
+        ctx.fillStyle = '#34d399';
+        ctx.beginPath(); ctx.arc(cx + Math.cos(nAng) * R, cy + Math.sin(nAng) * R, 4.5, 0, Math.PI * 2); ctx.fill();
+      }
+
+      // 近／遠地點線（玫瑰紅，8.85年順轉）
+      if (state.showApsis) {
+        const aAng = -s.apsisLonDeg * DEG2RAD;
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = '#f43f5e';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + Math.cos(aAng) * R * 0.86, cy + Math.sin(aAng) * R * 0.86);
+        ctx.stroke();
+        ctx.restore();
+        ctx.fillStyle = '#f43f5e';
+        ctx.beginPath(); ctx.arc(cx + Math.cos(aAng) * R * 0.86, cy + Math.sin(aAng) * R * 0.86, 4.5, 0, Math.PI * 2); ctx.fill();
+      }
+
+      // 地球中心 & 月球點
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath(); ctx.arc(cx, cy, 5.5, 0, Math.PI * 2); ctx.fill();
+
+      const mAng = -s.moonLonDeg * DEG2RAD;
+      const mDist = R * 0.72 * (s.moonR_vis / MOON_A_VIS);
+      ctx.fillStyle = s.eclipseStatus ? '#fb7185' : '#e2e8f0';
+      ctx.beginPath(); ctx.arc(cx + Math.cos(mAng) * mDist, cy + Math.sin(mAng) * mDist, 4.5, 0, Math.PI * 2); ctx.fill();
+    }
+
+    function updateSceneAndUI() {
+      const p = getParams();
+      const orbitKey = `${p.earthE}|${p.moonE}|${p.moonIncDeg}`;
+      if (orbitKey !== lastOrbitKey) {
+        lastOrbitKey = orbitKey;
+        rebuildEarthOrbitGeo();
+      }
+
+      const s = computeSystemState(state.days);
+      earthGroup.position.copy(s.earthPos);
+      lunarSystemGroup.position.copy(s.earthPos);
+
+      // 地球自轉：1天/秒與3天/秒依真實天數旋轉；高速多年播放時限制最高每秒約1.5圈避免變成陀螺
+      const spinScale = state.speedDaysPerSec > 3 ? (1.5 / state.speedDaysPerSec) : 1;
+      earthMesh.rotation.y = state.days * spinScale * Math.PI * 2;
+
+      // 白道傾角與交點線
+      nodeTiltGroup.rotation.y = s.nodeLonDeg * DEG2RAD;
+      nodeTiltGroup.rotation.x = p.moonIncDeg * DEG2RAD;
+
+      // 交點線與升／降交點（精準貼合橢圓軌道上的兩交點）
+      const rAsc = MOON_A_VIS * (1 - p.moonE * p.moonE) / (1 + p.moonE * Math.cos((s.nodeLonDeg - s.apsisLonDeg) * DEG2RAD));
+      const rDesc = MOON_A_VIS * (1 - p.moonE * p.moonE) / (1 + p.moonE * Math.cos((s.nodeLonDeg + 180 - s.apsisLonDeg) * DEG2RAD));
+      nodeLine.visible = state.showNodes;
+      ascDot.visible = state.showNodes;
+      descDot.visible = state.showNodes;
+      if (state.showNodes) {
+        const nRad = s.nodeLonDeg * DEG2RAD;
+        const ux = Math.cos(nRad), uz = -Math.sin(nRad);
+        const posAttr = nodeLine.geometry.attributes.position;
+        posAttr.setXYZ(0, -ux * rDesc, 0, -uz * rDesc);
+        posAttr.setXYZ(1, ux * rAsc, 0, uz * rAsc);
+        posAttr.needsUpdate = true;
+        ascDot.position.set(ux * rAsc, 0, uz * rAsc);
+        descDot.position.set(-ux * rDesc, 0, -uz * rDesc);
+      }
+
+      // 固定離心率的橢圓白道（焦點位於地球）
+      const moonB = MOON_A_VIS * Math.sqrt(1 - p.moonE * p.moonE);
+      const moonC = MOON_A_VIS * p.moonE;
+      const phi = (s.apsisLonDeg - s.nodeLonDeg) * DEG2RAD;
+      moonOrbitLine.rotation.y = phi;
+      moonOrbitLine.scale.set(MOON_A_VIS, 1, moonB);
+      moonOrbitLine.position.set(-moonC * Math.cos(phi), 0, moonC * Math.sin(phi));
+
+      apsisLine.visible = state.showApsis;
+      perigeeDot.visible = state.showApsis;
+      apogeeDot.visible = state.showApsis;
+      if (state.showApsis) {
+        const rP = MOON_A_VIS * (1 - p.moonE);
+        const rA = MOON_A_VIS * (1 + p.moonE);
+        const px = Math.cos(phi), pz = -Math.sin(phi);
+        const aAttr = apsisLine.geometry.attributes.position;
+        aAttr.setXYZ(0, -rA * px, 0, -rA * pz);
+        aAttr.setXYZ(1, rP * px, 0, rP * pz);
+        aAttr.needsUpdate = true;
+        apsisLine.computeLineDistances();
+        perigeeDot.position.set(rP * px, 0, rP * pz);
+        apogeeDot.position.set(-rA * px, 0, -rA * pz);
+      }
+
+      // 將月球直接放在 nodeTiltGroup 的軌道平面內，確保 100% 精準貼合白道橢圓
+      const uRad = (s.moonLonDeg - s.nodeLonDeg) * DEG2RAD;
+      moonMesh.position.set(Math.cos(uRad) * s.moonR_vis, 0, -Math.sin(uRad) * s.moonR_vis);
+      // 同步自轉（潮汐鎖定）：月球公轉一圈同時自轉一圈，永遠同一面朝向地球
+      moonMesh.lookAt(s.earthPos);
+
+      // 鏡頭目標跟隨
+      if (state.camPreset === 'earth' || state.camPreset === 'side') {
+        camCtrl.target.copy(s.earthPos);
+      } else {
+        camCtrl.target.set(0, 0, 0);
+      }
+
+      // 更新 UI 數據
+      const yr = state.days / TROPICAL_YEAR;
+      document.getElementById('hdr-date-badge').textContent = `${s.fullDateStr}（第 ${yr.toFixed(2)} 年・${s.seasonName}）`;
+      document.getElementById('slider-year-txt').textContent = `${s.fullDateStr}（${yr.toFixed(2)} 年）`;
+      document.getElementById('year-slider').value = state.days;
+
+      document.getElementById('stat-earth').textContent = `${s.fullDateStr} (${s.seasonName})・${s.earthR_AU.toFixed(3)} AU`;
+      document.getElementById('stat-node').textContent = `${s.nodeToSunDiff.toFixed(1)}°${s.inEclipseSeason ? '（🔥 食季）' : '（非食季）'}`;
+      document.getElementById('stat-apsis').textContent = `${Math.round(s.apsisLonDeg)}°・${Math.round(s.moonDistKm / 1000)} 千km`;
+      document.getElementById('stat-moonlat').textContent = `${s.moonLatDeg >= 0 ? '+' : ''}${s.moonLatDeg.toFixed(2)}°`;
+
+      const pill = document.getElementById('season-eclipse-pill');
+      const alertDot = document.getElementById('alert-dot');
+      const alertTitle = document.getElementById('alert-title');
+      const alertDesc = document.getElementById('alert-desc');
+
+      if (s.eclipseStatus) {
+        const isSol = s.eclipseStatus.startsWith('日');
+        const locTxt = getEclipseLocationLabel(state.days, s, isSol);
+        pill.className = 'text-[10px] font-bold px-2 py-0.5 rounded bg-rose-500/25 text-rose-200 border border-rose-400/70';
+        pill.textContent = `${s.eclipseStatus} (${locTxt})`;
+        alertDot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping';
+        alertTitle.textContent = `✨ ${s.fullDateStr} ${s.eclipseStatus} (${locTxt})`;
+        alertDesc.textContent = `${s.seasonName}・地月距 ${(s.moonDistKm / 1000).toFixed(1)} 千km，月球黃緯 ${s.moonLatDeg.toFixed(2)}°（臺灣位置見金黃小人）。`;
+      } else if (s.inEclipseSeason) {
+        pill.className = 'text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500/25 text-amber-200 border border-amber-400/60';
+        pill.textContent = '🔥 食季中';
+        alertDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400';
+        alertTitle.textContent = `${s.fullDateStr}｜目前正處於「食季」`;
+        alertDesc.textContent = `交點線對準太陽（夾角 ${s.nodeToSunDiff.toFixed(1)}°），本月朔／望容易發生日食或月食！`;
+      } else {
+        pill.className = 'text-[10px] font-bold px-2 py-0.5 rounded bg-slate-800 text-slate-300';
+        pill.textContent = '非食季';
+        alertDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
+        alertTitle.textContent = `${s.fullDateStr}（${s.seasonName}）`;
+        alertDesc.textContent = `交點線偏離太陽 ${s.nodeToSunDiff.toFixed(1)}°，月球朔望時偏離黃道，不會發生日月食。`;
+      }
+
+      renderCompass(s);
+    }
+
+    function setCamPreset(preset) {
+      state.camPreset = preset;
+      if (preset === 'system') { camCtrl.theta = 0.45; camCtrl.phi = 0.85; camCtrl.radius = 52; }
+      else if (preset === 'earth') { camCtrl.theta = 0.5; camCtrl.phi = 0.92; camCtrl.radius = 15.5; }
+      else if (preset === 'side') { camCtrl.theta = 0.15; camCtrl.phi = 1.48; camCtrl.radius = 16.5; }
+      else if (preset === 'top') { camCtrl.theta = 0; camCtrl.phi = 0.05; camCtrl.radius = 60; }
+      document.querySelectorAll('.cam-btn').forEach(b => {
+        b.className = b.dataset.cam === preset
+          ? 'cam-btn px-2.5 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-bold text-xs transition'
+          : 'cam-btn px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-semibold text-xs transition';
+      });
+      updateSceneAndUI();
+    }
+
+    function renderTimelineList() {
+      const list = document.getElementById('timeline-list');
+      document.getElementById('event-count-badge').textContent = `共 ${eclipseEvents.length} 次食象`;
+      list.innerHTML = eclipseEvents.map((ev, i) => {
+        const color = ev.type === '日全食' ? 'text-rose-300 border-rose-500/40 bg-rose-500/10'
+          : ev.type === '日環食' ? 'text-amber-300 border-amber-500/40 bg-amber-500/10'
+          : ev.type === '月全食' ? 'text-red-300 border-red-500/40 bg-red-500/10'
+          : 'text-slate-300 border-slate-700 bg-slate-900/80';
+        return `<button data-idx="${i}" class="ev-jump w-full text-left px-2.5 py-1.5 rounded-lg border ${color} hover:brightness-125 flex items-center justify-between gap-2 transition">
+          <span class="font-bold truncate">${ev.fullDate}・${ev.type} <span class="font-normal opacity-90">(${ev.loc})</span></span>
+          <span class="text-[10px] opacity-85 shrink-0">${ev.season}｜${ev.dist}萬km</span>
+        </button>`;
+      }).join('');
+      list.querySelectorAll('.ev-jump').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.isPlaying = false;
+          document.getElementById('btn-play').textContent = '▶ 播放時間演變';
+          state.days = eclipseEvents[parseInt(btn.dataset.idx, 10)].t;
+          updateSceneAndUI();
+        });
+      });
+    }
+
+    function jumpNextEvent(targetType) {
+      const found = eclipseEvents.find(ev => ev.t > state.days + 1 && ev.type === targetType) || eclipseEvents.find(ev => ev.type === targetType);
+      if (found) {
+        state.isPlaying = false;
+        document.getElementById('btn-play').textContent = '▶ 播放時間演變';
+        state.days = found.t;
+        updateSceneAndUI();
+      }
+    }
+
+    function bindEvents() {
+      document.querySelectorAll('.cam-btn').forEach(b => b.addEventListener('click', () => setCamPreset(b.dataset.cam)));
+      document.getElementById('btn-play').addEventListener('click', () => {
+        state.isPlaying = !state.isPlaying;
+        document.getElementById('btn-play').textContent = state.isPlaying ? '⏸ 暫停演變' : '▶ 播放時間演變';
+      });
+      document.querySelectorAll('.spd-btn').forEach(b => b.addEventListener('click', () => {
+        state.speedDaysPerSec = parseFloat(b.dataset.speed);
+        document.querySelectorAll('.spd-btn').forEach(x => {
+          x.className = x === b
+            ? 'spd-btn px-2 py-1 rounded-lg bg-amber-500/25 border border-amber-400/75 text-[11px] text-amber-200 font-bold'
+            : 'spd-btn px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-[11px] text-slate-300';
+        });
+      }));
+      document.getElementById('year-slider').addEventListener('input', e => {
+        state.isPlaying = false;
+        document.getElementById('btn-play').textContent = '▶ 播放時間演變';
+        state.days = parseFloat(e.target.value);
+        updateSceneAndUI();
+      });
+      document.getElementById('chk-exaggerate').addEventListener('change', e => { state.exaggerate = e.target.checked; updateSceneAndUI(); });
+      document.getElementById('chk-nodes').addEventListener('change', e => { state.showNodes = e.target.checked; updateSceneAndUI(); });
+      document.getElementById('chk-apsis').addEventListener('change', e => { state.showApsis = e.target.checked; updateSceneAndUI(); });
+      document.getElementById('btn-next-solar-total').addEventListener('click', () => jumpNextEvent('日全食'));
+      document.getElementById('btn-next-solar-annular').addEventListener('click', () => jumpNextEvent('日環食'));
+      document.getElementById('btn-next-lunar-total').addEventListener('click', () => jumpNextEvent('月全食'));
+
+      window.addEventListener('resize', () => {
+        const host = document.getElementById('space-host');
+        if (host.clientWidth > 0 && host.clientHeight > 0) {
+          camera.aspect = host.clientWidth / host.clientHeight;
+          camera.updateProjectionMatrix();
+          renderer.setSize(host.clientWidth, host.clientHeight);
+        }
+      });
+    }
+
+    let lastFrameTime = performance.now();
+    function animate() {
+      requestAnimationFrame(animate);
+      const now = performance.now();
+      const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+      lastFrameTime = now;
+
+      if (state.isPlaying) {
+        state.days = (state.days + state.speedDaysPerSec * dt) % MAX_DAYS;
+        updateSceneAndUI();
+      }
+
+      camCtrl.curLook.lerp(camCtrl.target, 0.14);
+      const sp = Math.sin(camCtrl.phi);
+      camera.position.set(
+        camCtrl.curLook.x + camCtrl.radius * sp * Math.sin(camCtrl.theta),
+        camCtrl.curLook.y + camCtrl.radius * Math.cos(camCtrl.phi),
+        camCtrl.curLook.z + camCtrl.radius * sp * Math.cos(camCtrl.theta)
+      );
+      camera.lookAt(camCtrl.curLook);
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      if (new URLSearchParams(location.search).get('embed') === '1') {
+        const titleEl = document.getElementById('orbital-main-title');
+        if (titleEl) titleEl.classList.add('hidden');
+      }
+      init3D();
+      scan18YearEclipses();
+      renderTimelineList();
+      bindEvents();
+      updateSceneAndUI();
+      animate();
+    };
+  </script>
+</body>
+</html>

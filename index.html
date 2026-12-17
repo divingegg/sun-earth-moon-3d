@@ -323,6 +323,11 @@
     </section>
   </main>
 
+  <!-- 獨立多年期「日地月軌道總覽」頁面容器 -->
+  <section id="orbital-overview-pane" class="hidden fixed left-0 right-0 bottom-0 z-10 bg-slate-950" style="top: var(--header-h);">
+    <iframe id="orbital-overview-frame" src="" class="w-full h-full border-0 block" title="日地月軌道總覽"></iframe>
+  </section>
+
   <!-- 頂部全域導覽列與天文數據摘要 -->
   <header id="top-header" class="fixed top-0 left-0 right-0 z-30 p-2 sm:p-2.5 pointer-events-none">
     <div class="max-w-7xl mx-auto glass-panel rounded-2xl px-3 py-2 sm:px-4 pointer-events-auto">
@@ -349,10 +354,13 @@
           <button data-focus="eclipse" class="focus-btn min-h-[32px] px-2.5 rounded-lg text-slate-300 hover:text-white font-medium text-[11px] sm:text-xs transition">
             🌑 日食月食觀察
           </button>
+          <button data-focus="orbital" class="focus-btn min-h-[32px] px-2.5 rounded-lg text-slate-300 hover:text-white font-medium text-[11px] sm:text-xs transition">
+            🌌 日地月軌道總覽
+          </button>
         </div>
 
         <!-- 右側：視窗配置切換 -->
-        <div class="hidden sm:flex items-center gap-1 bg-slate-900/95 p-1 rounded-xl border border-slate-800 lg:justify-self-end">
+        <div id="view-mode-switcher" data-modes="solar seasons lunar eclipse" class="hidden sm:flex items-center gap-1 bg-slate-900/95 p-1 rounded-xl border border-slate-800 lg:justify-self-end">
           <button data-mode="dual" class="mode-btn min-h-[32px] px-2 rounded-lg bg-sky-500 text-slate-950 font-bold text-xs transition">
             雙視角對照
           </button>
@@ -3890,6 +3898,9 @@
           if (el.id === 'bar-lunar-shortcuts' || el.id === 'bar-eclipse-shortcuts' || el.id === 'top-eclipse-summary' || el.id === 'top-normal-summary') {
             el.classList.toggle('flex', allowed);
           }
+          if (el.id === 'view-mode-switcher') {
+            el.classList.toggle('sm:flex', allowed);
+          }
         }
       });
     }
@@ -3925,10 +3936,26 @@
       const isSeasons = layer === 'seasons';
       const isLunar = layer === 'lunar';
       const isEclipse = layer === 'eclipse';
+      const isOrbital = layer === 'orbital';
 
       // 切換焦點模式時自動連動對應的自動播放模式與專屬變因控制項
-      setAnimMode(isSeasons ? 'year' : isLunar ? 'orbit' : isEclipse ? 'eclipse' : 'rotation');
+      if (!isOrbital) {
+        setAnimMode(isSeasons ? 'year' : isLunar ? 'orbit' : isEclipse ? 'eclipse' : 'rotation');
+      }
       syncModeControls(layer);
+
+      document.getElementById('viewport-wrapper').classList.toggle('hidden', isOrbital);
+      document.getElementById('bottom-sheet').classList.toggle('hidden', isOrbital);
+      const orbPane = document.getElementById('orbital-overview-pane');
+      orbPane.classList.toggle('hidden', !isOrbital);
+      if (isOrbital) {
+        state.isPlaying = false;
+        updatePlayButtonLabel();
+        const frm = document.getElementById('orbital-overview-frame');
+        if (!frm.getAttribute('src')) {
+          frm.setAttribute('src', 'orbital-overview.html?embed=1');
+        }
+      }
 
       document.getElementById('season-view-btns').classList.toggle('hidden', !isSeasons);
       document.getElementById('season-view-btns').classList.toggle('flex', isSeasons);
@@ -3971,6 +3998,7 @@
       const colorClass = layer === 'seasons' ? 'bg-emerald-500'
         : layer === 'lunar' ? 'bg-sky-500'
         : layer === 'eclipse' ? 'bg-rose-500'
+        : layer === 'orbital' ? 'bg-indigo-400'
         : 'bg-amber-500';
       document.querySelectorAll('.focus-btn').forEach(b => {
         const active = b.dataset.focus === layer;
@@ -3979,7 +4007,7 @@
           : 'focus-btn min-h-[32px] px-2.5 rounded-lg text-slate-300 hover:text-white font-medium text-[11px] sm:text-xs transition';
       });
       syncLayoutVars();
-      updateAll(true);
+      if (!isOrbital) updateAll(true);
     }
 
     function setViewMode(mode) {
@@ -4253,6 +4281,8 @@
       if (state.focusLayer === 'seasons' && state.seasonPreset === 'follow') {
         spaceCamCtrl.targetLookAt.copy(getOrbitPos(state.orbitDeg));
       }
+
+      if (state.focusLayer === 'orbital') return;
 
       if (state.viewMode !== 'ground') {
         spaceCamCtrl.updateCamera(spaceCamera);
