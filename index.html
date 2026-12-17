@@ -27,9 +27,11 @@
     }
     #viewport-wrapper {
       position: fixed;
-      inset: 0;
+      top: var(--header-h);
+      left: 0;
+      right: 0;
+      bottom: var(--bottom-bar-h);
       width: 100%;
-      height: 100dvh;
       display: flex;
       flex-direction: column;
       z-index: 1;
@@ -62,21 +64,14 @@
     .sim-pane canvas:active {
       cursor: grabbing;
     }
-    #space-hud {
-      top: calc(var(--header-h) + 8px);
-    }
+    #space-hud,
     #ground-hud {
-      top: 10px;
-    }
-    @media (min-width: 768px) {
-      #ground-hud {
-        top: calc(var(--header-h) + 8px);
-      }
+      top: 8px;
     }
     #season-info-card,
     #space-callout,
     #moon-viewfinder {
-      bottom: calc(var(--bottom-bar-h) + 10px);
+      bottom: 10px;
     }
     .glass-panel {
       background: rgba(8, 13, 28, 0.92);
@@ -165,6 +160,19 @@
           </button>
         </div>
 
+        <!-- 日食月食 太空視角按鈕 -->
+        <div id="eclipse-view-btns" class="hidden pointer-events-auto items-center gap-1 flex-wrap">
+          <button data-eclipse-view="side" class="eclipse-view-btn min-h-[32px] px-2 rounded-lg bg-rose-500/25 border border-rose-400/75 text-rose-200 text-[11px] font-semibold transition">
+            📐 夾角側視
+          </button>
+          <button data-eclipse-view="top" class="eclipse-view-btn min-h-[32px] px-2 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-300 text-[11px] font-medium transition">
+            🧭 北極俯視
+          </button>
+          <button data-eclipse-view="shadow" class="eclipse-view-btn min-h-[32px] px-2 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-300 text-[11px] font-medium transition">
+            🎯 本影特寫
+          </button>
+        </div>
+
         <!-- 日出日落 / 日地月 太空視角按鈕 -->
         <div id="space-view-btns" class="pointer-events-auto flex items-center gap-1 flex-wrap">
           <button data-space-view="terminator" class="space-view-btn min-h-[32px] px-2 rounded-lg bg-amber-500/25 border border-amber-400/75 text-amber-200 text-[11px] font-semibold transition">
@@ -224,13 +232,28 @@
     <section id="ground-pane" class="sim-pane">
       <div id="ground-canvas-host" class="w-full h-full"></div>
 
+      <!-- 日食／月食地面實況觀測畫布（在「🌑 日食月食觀察」模式下顯示） -->
+      <div id="eclipse-ground-overlay" class="hidden absolute inset-0 z-[5] bg-slate-950">
+        <canvas id="eclipse-ground-canvas" class="w-full h-full block"></canvas>
+        <!-- 地面實況解說浮動卡 -->
+        <aside id="eclipse-ground-card" class="absolute left-2.5 right-2.5 sm:right-auto sm:w-[330px] z-10 glass-panel rounded-2xl p-2.5 pointer-events-none" style="bottom: 10px;">
+          <div class="flex items-center justify-between gap-2">
+            <span id="ecard-title" class="text-xs sm:text-sm font-bold text-rose-300">🌑 日全食・食甚</span>
+            <span id="ecard-metric" class="text-[11px] font-bold px-2 py-0.5 rounded-lg bg-slate-900/90 border border-slate-700 text-amber-300">遮蔽 100%</span>
+          </div>
+          <p id="ecard-reason" class="mt-1 text-[11px] text-slate-200 leading-snug">
+            月球靠近近地點，視直徑略大於太陽，本影錐尖觸及地表，可見銀白日冕與鑽石環！
+          </p>
+        </aside>
+      </div>
+
       <!-- 地面視角浮動控制列 -->
       <div id="ground-hud" class="absolute left-2.5 right-2.5 z-10 flex flex-wrap items-center justify-between gap-1.5 pointer-events-none">
-        <div class="pointer-events-auto inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-950/85 border border-sky-500/40 text-[11px] sm:text-xs font-bold text-sky-300 shadow">
+        <div id="ground-title-badge" class="pointer-events-auto inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-950/85 border border-sky-500/40 text-[11px] sm:text-xs font-bold text-sky-300 shadow">
           <span class="w-2 h-2 rounded-full bg-sky-400"></span>
           <span>地面天球視角｜平行軌道呼拉圈</span>
         </div>
-        <div class="pointer-events-auto flex items-center gap-1 flex-wrap">
+        <div id="ground-3d-view-btns" class="pointer-events-auto flex items-center gap-1 flex-wrap">
           <button data-ground-view="iso" class="ground-view-btn min-h-[32px] px-2 rounded-lg bg-sky-500/25 border border-sky-400/75 text-sky-200 text-[11px] font-semibold transition">
             3D 立體
           </button>
@@ -242,6 +265,14 @@
           </button>
           <button data-ground-view="observer" class="ground-view-btn min-h-[32px] px-2 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-300 text-[11px] font-medium transition">
             👀 面向南方仰望
+          </button>
+        </div>
+        <div id="eclipse-ground-btns" class="hidden pointer-events-auto items-center gap-1 flex-wrap">
+          <button data-eclipse-ground="sky" class="eclipse-ground-btn min-h-[32px] px-2 rounded-lg bg-rose-500/25 border border-rose-400/75 text-rose-200 text-[11px] font-semibold transition">
+            🌄 天空實景
+          </button>
+          <button data-eclipse-ground="scope" class="eclipse-ground-btn min-h-[32px] px-2 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-300 text-[11px] font-medium transition">
+            🔭 望遠鏡特寫
           </button>
         </div>
       </div>
@@ -303,45 +334,47 @@
   <!-- 頂部全域導覽列與天文數據摘要 -->
   <header id="top-header" class="fixed top-0 left-0 right-0 z-30 p-2 sm:p-2.5 pointer-events-none">
     <div class="max-w-7xl mx-auto glass-panel rounded-2xl px-3 py-2 sm:px-4 pointer-events-auto">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <!-- 標題與即時時間 -->
+      <div class="flex flex-wrap lg:grid lg:grid-cols-[1fr_auto_1fr] items-center justify-between gap-x-6 gap-y-2">
+        <!-- 左側：標題與即時時間 -->
         <div class="flex items-center gap-2 min-w-0">
-          <h1 class="text-xs sm:text-sm font-bold text-slate-100 truncate">3D 日地月・四季變化・日出日落</h1>
-          <span id="top-time-badge" class="shrink-0 text-[11px] sm:text-xs font-bold px-2 py-0.5 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-400/45">
+          <h1 class="text-xs sm:text-sm font-bold text-slate-100 truncate">3D 日地月・四季・日食月食</h1>
+          <span id="top-time-badge" data-modes="solar seasons lunar" class="shrink-0 text-[11px] sm:text-xs font-bold px-2 py-0.5 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-400/45">
             12:00 (正午)
           </span>
         </div>
 
-        <!-- 三大焦點模式切換 + 視窗配置切換 -->
-        <div class="flex items-center gap-1.5 flex-wrap">
-          <div class="flex items-center gap-1 bg-slate-900/95 p-1 rounded-xl border border-slate-800">
-            <button data-focus="solar" class="focus-btn min-h-[32px] px-2.5 rounded-lg bg-amber-500 text-slate-950 font-bold text-[11px] sm:text-xs transition">
-              ☀️ 日出日落焦點
-            </button>
-            <button data-focus="seasons" class="focus-btn min-h-[32px] px-2.5 rounded-lg text-slate-300 hover:text-white font-medium text-[11px] sm:text-xs transition">
-              🍂 四季變化
-            </button>
-            <button data-focus="lunar" class="focus-btn min-h-[32px] px-2.5 rounded-lg text-slate-300 hover:text-white font-medium text-[11px] sm:text-xs transition">
-              🌓 日地月＋月相
-            </button>
-          </div>
+        <!-- 中央：四大教學模式切換（與右側視角切換明顯隔開） -->
+        <div class="flex items-center gap-1 bg-slate-900/95 p-1 rounded-xl border border-slate-700/80 shadow-inner lg:justify-self-center">
+          <button data-focus="solar" class="focus-btn min-h-[32px] px-2.5 rounded-lg bg-amber-500 text-slate-950 font-bold text-[11px] sm:text-xs transition">
+            ☀️ 日出日落焦點
+          </button>
+          <button data-focus="seasons" class="focus-btn min-h-[32px] px-2.5 rounded-lg text-slate-300 hover:text-white font-medium text-[11px] sm:text-xs transition">
+            🍂 四季變化
+          </button>
+          <button data-focus="lunar" class="focus-btn min-h-[32px] px-2.5 rounded-lg text-slate-300 hover:text-white font-medium text-[11px] sm:text-xs transition">
+            🌓 日地月＋月相
+          </button>
+          <button data-focus="eclipse" class="focus-btn min-h-[32px] px-2.5 rounded-lg text-slate-300 hover:text-white font-medium text-[11px] sm:text-xs transition">
+            🌑 日食月食觀察
+          </button>
+        </div>
 
-          <div class="hidden sm:flex items-center gap-1 bg-slate-900/95 p-1 rounded-xl border border-slate-800">
-            <button data-mode="dual" class="mode-btn min-h-[32px] px-2 rounded-lg bg-sky-500 text-slate-950 font-bold text-xs transition">
-              雙視角對照
-            </button>
-            <button data-mode="space" class="mode-btn min-h-[32px] px-2 rounded-lg text-slate-300 hover:text-white font-medium text-xs transition">
-              純太空視角
-            </button>
-            <button data-mode="ground" class="mode-btn min-h-[32px] px-2 rounded-lg text-slate-300 hover:text-white font-medium text-xs transition">
-              純地面視角
-            </button>
-          </div>
+        <!-- 右側：視窗配置切換 -->
+        <div class="hidden sm:flex items-center gap-1 bg-slate-900/95 p-1 rounded-xl border border-slate-800 lg:justify-self-end">
+          <button data-mode="dual" class="mode-btn min-h-[32px] px-2 rounded-lg bg-sky-500 text-slate-950 font-bold text-xs transition">
+            雙視角對照
+          </button>
+          <button data-mode="space" class="mode-btn min-h-[32px] px-2 rounded-lg text-slate-300 hover:text-white font-medium text-xs transition">
+            純太空視角
+          </button>
+          <button data-mode="ground" class="mode-btn min-h-[32px] px-2 rounded-lg text-slate-300 hover:text-white font-medium text-xs transition">
+            純地面視角
+          </button>
         </div>
       </div>
 
-      <!-- 關鍵天文數值摘要列 -->
-      <div class="mt-1.5 pt-1.5 border-t border-slate-800/90 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] sm:text-xs">
+      <!-- 關鍵天文數值摘要列（一般模式） -->
+      <div id="top-normal-summary" data-modes="solar seasons lunar" class="mt-1.5 pt-1.5 border-t border-slate-800/90 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] sm:text-xs">
         <div class="text-slate-300 flex flex-wrap items-center gap-x-2">
           <span>緯度：<strong id="top-lat" class="text-sky-300">23.5°N (北回歸線)</strong></span>
           <span class="text-slate-600">｜</span>
@@ -353,6 +386,20 @@
           日出：<span class="text-emerald-300">東偏北 25.8°</span>
           <span class="mx-1.5 text-slate-500">｜</span>
           日落：<span class="text-rose-300">西偏北 25.8°</span>
+        </div>
+      </div>
+
+      <!-- 關鍵天文數值摘要列（日食月食模式） -->
+      <div id="top-eclipse-summary" data-modes="eclipse" class="hidden mt-1.5 pt-1.5 border-t border-slate-800/90 flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] sm:text-xs">
+        <div class="text-slate-300 flex flex-wrap items-center gap-x-2">
+          <span>觀測現象：<strong id="top-eclipse-type" class="text-rose-300">日全食</strong></span>
+          <span class="text-slate-600">｜</span>
+          <span>黃白道夾角：<strong id="top-eclipse-tilt" class="text-cyan-300">0.0°（位於交點）</strong></span>
+          <span class="text-slate-600">｜</span>
+          <span>地月距離：<strong id="top-eclipse-dist" class="text-amber-300">36.9 萬 km（近地點）</strong></span>
+        </div>
+        <div id="top-eclipse-stage-box" class="font-bold bg-slate-900/90 px-2.5 py-0.5 rounded-lg border border-rose-500/40 text-rose-200">
+          階段：食甚（全食・可見日冕）
         </div>
       </div>
     </div>
@@ -397,10 +444,27 @@
             <button type="button" data-moon-age="22.15" class="moon-preset-link min-h-[40px] px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-sky-200 font-semibold text-xs transition">🌗 下弦</button>
           </div>
 
+          <!-- 日食月食快捷鍵（日食月食模式） -->
+          <div id="bar-eclipse-shortcuts" data-modes="eclipse" class="hidden items-center gap-1.5 shrink-0">
+            <button type="button" data-eclipse-preset="solar_total" class="eclipse-preset-btn min-h-[40px] px-2.5 rounded-xl bg-rose-500/25 border border-rose-400/75 text-rose-200 font-bold text-xs transition">🌑 日全食</button>
+            <button type="button" data-eclipse-preset="solar_annular" class="eclipse-preset-btn min-h-[40px] px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-amber-200 font-semibold text-xs transition">💍 日環食</button>
+            <button type="button" data-eclipse-preset="solar_partial" class="eclipse-preset-btn min-h-[40px] px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-orange-200 font-semibold text-xs transition">🌗 日偏食</button>
+            <button type="button" data-eclipse-preset="lunar_total" class="eclipse-preset-btn min-h-[40px] px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-red-200 font-semibold text-xs transition">🔴 月全食</button>
+            <button type="button" data-eclipse-preset="lunar_partial" class="eclipse-preset-btn min-h-[40px] px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-sky-200 font-semibold text-xs transition">🌘 月偏食</button>
+            <button type="button" id="btn-eclipse-tilt-toggle" class="min-h-[40px] px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-cyan-500/50 text-cyan-200 font-semibold text-xs transition">📐 ±5.1° 非食季</button>
+            <button type="button" id="btn-eclipse-full-orbit" class="min-h-[40px] px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-emerald-500/50 text-emerald-200 font-semibold text-xs transition">🔄 完整360°公轉</button>
+          </div>
+
           <!-- 桌機常駐快速時間滑桿（日出日落／月相模式） -->
           <div id="bar-quick-time-wrap" data-modes="solar lunar" data-flex-xl="true" class="hidden xl:flex items-center gap-2 px-2.5 min-w-[190px] bg-slate-900/90 border border-slate-800 rounded-xl min-h-[40px]">
             <span class="text-[11px] text-slate-400 shrink-0">時間</span>
             <input id="time-slider-quick" type="range" min="0" max="24" step="0.02" value="12" />
+          </div>
+
+          <!-- 桌機常駐快速食程滑桿（日食月食模式） -->
+          <div id="bar-quick-eclipse-wrap" data-modes="eclipse" data-flex-xl="true" class="hidden items-center gap-2 px-2.5 min-w-[180px] bg-slate-900/90 border border-slate-800 rounded-xl min-h-[40px]">
+            <span class="text-[11px] text-slate-400 shrink-0">食程</span>
+            <input id="eclipse-progress-quick" type="range" min="-1" max="1" step="0.005" value="0" />
           </div>
 
           <!-- 手機版視角快速切換 -->
@@ -417,7 +481,7 @@
 
       <!-- 可收合詳細控制抽屜 -->
       <div id="bottom-sheet-drawer" class="max-h-0 opacity-0 px-3 sm:px-4">
-        <div class="py-3 border-t border-slate-800 grid grid-cols-1 lg:grid-cols-12 gap-3">
+        <div class="py-2 border-t border-slate-800 grid grid-cols-1 lg:grid-cols-12 gap-2.5">
 
           <!-- 左側控制滑桿區（佔 8 欄） -->
           <div class="lg:col-span-8 space-y-2.5">
@@ -434,9 +498,15 @@
                 <button data-anim="orbit" data-modes="lunar" class="anim-mode-btn min-h-[34px] px-2.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 text-xs font-medium">
                   月球公轉（一月盈虧）
                 </button>
+                <button data-anim="eclipse" data-modes="eclipse" class="hidden anim-mode-btn min-h-[34px] px-2.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 text-xs font-medium">
+                  食程特寫（初虧→復圓）
+                </button>
+                <button data-anim="eclipse_full" data-modes="eclipse" class="hidden anim-mode-btn min-h-[34px] px-2.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 text-xs font-medium">
+                  完整公轉（360°繞地球）
+                </button>
               </div>
               <!-- 地區緯度快捷 -->
-              <div class="flex items-center gap-1 flex-wrap">
+              <div data-modes="solar seasons lunar" class="flex items-center gap-1 flex-wrap">
                 <button data-lat="0" class="lat-preset-btn min-h-[30px] px-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] text-slate-200">赤道</button>
                 <button data-lat="23.5" class="lat-preset-btn min-h-[30px] px-2 rounded-lg bg-sky-500/25 border border-sky-400/75 text-[11px] text-sky-200 font-bold">北回歸線</button>
                 <button data-lat="25" class="lat-preset-btn min-h-[30px] px-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] text-slate-200">臺北</button>
@@ -504,6 +574,50 @@
                   <span>85°N</span>
                 </div>
               </div>
+
+              <!-- 日食月食專屬滑桿群 -->
+              <div id="card-eclipse-progress" data-modes="eclipse" class="hidden bg-slate-900/80 p-2.5 rounded-xl border border-slate-800 space-y-1.5">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-slate-300 font-medium">食程進度（初虧 → 復圓）</span>
+                  <strong id="drawer-eclipse-prog-text" class="text-rose-300">食甚 (0%)</strong>
+                </div>
+                <input id="eclipse-progress-slider" type="range" min="-1" max="1" step="0.005" value="0" />
+                <div class="flex justify-between text-[10px] text-slate-400">
+                  <span>食前</span>
+                  <span>初虧</span>
+                  <span>食甚</span>
+                  <span>復圓</span>
+                  <span>食後</span>
+                </div>
+              </div>
+
+              <div id="card-eclipse-tilt" data-modes="eclipse" class="hidden bg-slate-900/80 p-2.5 rounded-xl border border-slate-800 space-y-1.5">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-slate-300 font-medium">交點線轉角／食季（白道恆傾 5.1°）</span>
+                  <strong id="drawer-eclipse-tilt-text" class="text-cyan-300">0°（食季・偏離 0.0°）</strong>
+                </div>
+                <input id="eclipse-tilt-slider" class="moon-slider" type="range" min="0" max="360" step="1" value="0" />
+                <div class="flex justify-between text-[10px] text-slate-400">
+                  <span>0° 食季</span>
+                  <span>90° 朔下/望上</span>
+                  <span>180° 食季</span>
+                  <span>270° 朔上/望下</span>
+                  <span>360°</span>
+                </div>
+              </div>
+
+              <div id="card-eclipse-dist" data-modes="eclipse" class="hidden sm:col-span-2 bg-slate-900/80 p-2.5 rounded-xl border border-slate-800 space-y-1.5">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-slate-300 font-medium">地月距離（控制本影錐長：日全食 ↔ 日環食）</span>
+                  <strong id="drawer-eclipse-dist-text" class="text-amber-300">36.9 萬 km（近地點・本影觸及地表 → 日全食）</strong>
+                </div>
+                <input id="eclipse-dist-slider" type="range" min="0" max="1" step="0.01" value="0.15" />
+                <div class="flex justify-between text-[10px] text-slate-400">
+                  <span>36.3 萬 km 近地點（月視直徑大 → 日全食）</span>
+                  <span>38.4 萬 km 平均</span>
+                  <span>40.5 萬 km 遠地點（月視直徑小 → 日環食）</span>
+                </div>
+              </div>
             </div>
 
             <!-- 教學圖層開關（只顯示當前模式有效的開關） -->
@@ -531,6 +645,14 @@
               <label data-modes="seasons" class="inline-flex items-center gap-1.5 cursor-pointer text-emerald-300 font-medium min-h-[30px]">
                 <input id="chk-exaggerate-orbit" type="checkbox" class="w-4 h-4 accent-emerald-400 rounded" />
                 <span>誇張橢圓軌道對照 (e=0.28)</span>
+              </label>
+              <label data-modes="eclipse" class="hidden inline-flex items-center gap-1.5 cursor-pointer text-rose-300 font-medium min-h-[30px]">
+                <input id="chk-eclipse-cones" type="checkbox" checked class="w-4 h-4 accent-rose-400 rounded" />
+                <span>太空顯示本影與半影錐</span>
+              </label>
+              <label data-modes="eclipse" class="hidden inline-flex items-center gap-1.5 cursor-pointer text-cyan-300 font-medium min-h-[30px]">
+                <input id="chk-eclipse-guides" type="checkbox" checked class="w-4 h-4 accent-cyan-400 rounded" />
+                <span>地面顯示黃白道與影區輔助線</span>
               </label>
             </div>
           </div>
@@ -573,6 +695,17 @@
               <p class="text-slate-300">
                 • <strong>亮面恆朝太陽</strong>：金色箭頭指示太陽方向，同一天內盈虧比例不變，但隨月亮東升西落，地面仰望的亮面傾斜角會自然轉動。<br/>
                 • <strong>升落規律</strong>：上弦月約正午月出、傍晚 18:00 上中天、午夜月落；滿月則傍晚月出、午夜上中天、清晨月落。
+              </p>
+            </div>
+
+            <div data-modes="eclipse" class="hidden space-y-1.5">
+              <h2 class="font-bold text-rose-300 text-xs sm:text-sm flex items-center gap-1.5">
+                <span>🌑</span> 日食・月食與白道 5.1° 傾角
+              </h2>
+              <p class="text-slate-300">
+                • <strong>為何不是每月都有食？</strong>白道永遠傾斜 <strong class="text-cyan-300">5.1°</strong>（半圈偏上 +5.1°、半圈偏下 -5.1°）。地球帶白道繞日公轉時，只有<strong>交點線對準太陽（食季，約每半年）</strong>才發生日食與月食。<br/>
+                • <strong>日全食 vs 日環食</strong>：月球在<strong>近地點</strong>時本影錐觸及地表→<strong class="text-rose-300">日全食</strong>；在<strong>遠地點</strong>時本影錐尖未達地表、偽本影掃過地表→<strong class="text-amber-300">日環食</strong>。<br/>
+                • <strong>完整 360° 公轉</strong>：點選「🔄 完整360°公轉」可觀察月球沿白道上下起伏繞地球一整圈！
               </p>
             </div>
             <div class="pt-1.5 border-t border-slate-800 flex items-center justify-between text-[11px] text-slate-400">
@@ -711,8 +844,222 @@
       isMoonCardOpen: true,
       showRefTracks: true,
       useMoonInclination: false,
-      exaggerateOrbit: false
+      exaggerateOrbit: false,
+      // 日食月食觀察模式專屬狀態（白道恆維持真實 5.1° 傾斜，由交點線轉角決定食季）
+      eclipseCategory: 'solar',      // 'solar' | 'lunar'
+      eclipsePreset: 'solar_total',  // 'solar_total' | 'solar_annular' | 'solar_partial' | 'lunar_total' | 'lunar_partial'
+      eclipseMotionMode: 'detail',   // 'detail' (食程特寫) | 'full' (完整360°公轉)
+      eclipseProgress: 0.0,          // -1.0 ~ +1.0 (0 = 食甚，用於食程特寫)
+      eclipseOrbitDeg: 0.0,          // 0°~360° (0=朔, 90=上弦, 180=望, 270=下弦，用於完整公轉)
+      eclipseNodeDeg: 0.0,           // 0°~360° 交點線轉角（0°/180° 為食季，90°/270° 為非食季 ±5.1°）
+      eclipseMoonDist: 0.15,         // 0.0 (近地點 36.3萬km) ~ 1.0 (遠地點 40.5萬km)
+      eclipseSpacePreset: 'side',    // 'side' | 'top' | 'shadow'
+      eclipseGroundView: 'sky',      // 'sky' | 'scope'
+      eclipseShowCones: true,
+      eclipseShowGuides: true
     };
+
+    const ECLIPSE_VIS_INC_RAD = (5.1 * 2.8) * DEG2RAD; // 太空視覺放大為 14.3° 以看清 5.1° 白道傾角
+
+    function getEclipseMoonPos3D(thetaDeg, nodeDeg, R) {
+      const nodeRad = nodeDeg * DEG2RAD;
+      const u = (thetaDeg - nodeDeg) * DEG2RAD;
+      const xp = Math.cos(u) * R;
+      const yp = Math.sin(u) * Math.sin(ECLIPSE_VIS_INC_RAD) * R;
+      const zp = -Math.sin(u) * Math.cos(ECLIPSE_VIS_INC_RAD) * R;
+      const cosO = Math.cos(nodeRad), sinO = Math.sin(nodeRad);
+      return new THREE.Vector3(
+        xp * cosO + zp * sinO,
+        yp,
+        -xp * sinO + zp * cosO
+      );
+    }
+
+    function wrapSignedDeg(d) {
+      return ((d + 540) % 360) - 180;
+    }
+
+    function circleOverlapArea(r1, r2, d) {
+      if (d >= r1 + r2) return 0;
+      if (d <= Math.abs(r1 - r2)) {
+        const rMin = Math.min(r1, r2);
+        return Math.PI * rMin * rMin;
+      }
+      const a1 = r1 * r1 * Math.acos(clamp((d * d + r1 * r1 - r2 * r2) / (2 * d * r1), -1, 1));
+      const a2 = r2 * r2 * Math.acos(clamp((d * d + r2 * r2 - r1 * r1) / (2 * d * r2), -1, 1));
+      const t = Math.max(0, (-d + r1 + r2) * (d + r1 - r2) * (d - r1 + r2) * (d + r1 + r2));
+      return a1 + a2 - 0.5 * Math.sqrt(t);
+    }
+
+    function computeEclipseDiagnostics() {
+      const isFullOrbit = state.eclipseMotionMode === 'full';
+      const nodeDeg = ((state.eclipseNodeDeg % 360) + 360) % 360;
+      const distKm = 36.3 + state.eclipseMoonDist * 4.2; // 36.3 ~ 40.5 萬 km
+      const distLabel = state.eclipseMoonDist < 0.35 ? '近地點' : state.eclipseMoonDist > 0.65 ? '遠地點' : '平均距離';
+      const moonToSunRatio = 1.065 - 0.155 * state.eclipseMoonDist; // 近地點 1.065 (>1全食), 遠地點 0.910 (<1環食)
+
+      // 決定月球當前的真實軌道角 thetaDeg (0°=朔, 90°=上弦, 180°=望, 270°=下弦)
+      let thetaDeg;
+      let groundMode = state.eclipseCategory; // 'solar' | 'lunar' | 'transit'
+      let effProgress = state.eclipseProgress;
+
+      if (isFullOrbit) {
+        thetaDeg = ((state.eclipseOrbitDeg % 360) + 360) % 360;
+        const dNew = wrapSignedDeg(thetaDeg);        // 距朔的角度 (-180..180)
+        const dFull = wrapSignedDeg(thetaDeg - 180); // 距望的角度 (-180..180)
+        if (Math.abs(dNew) <= 20) {
+          groundMode = 'solar';
+          effProgress = dNew / 16;
+        } else if (Math.abs(dFull) <= 24) {
+          groundMode = 'lunar';
+          effProgress = dFull / 20;
+        } else {
+          groundMode = 'transit';
+          effProgress = 0;
+        }
+      } else {
+        thetaDeg = state.eclipseCategory === 'solar'
+          ? (state.eclipseProgress * 16 + 360) % 360
+          : (180 + state.eclipseProgress * 20 + 360) % 360;
+      }
+
+      // 真實黃緯：β = 5.1° * sin(θ - Ω)，有正（黃道上方/北）也有負（黃道下方/南）！
+      const moonLatDeg = 5.1 * Math.sin((thetaDeg - nodeDeg) * DEG2RAD);
+      const newLatDeg = 5.1 * Math.sin((0 - nodeDeg) * DEG2RAD);
+      const fullLatDeg = 5.1 * Math.sin((180 - nodeDeg) * DEG2RAD);
+      const dirWord = moonLatDeg > 0.08 ? '上方（偏北）' : moonLatDeg < -0.08 ? '下方（偏南）' : '黃道面上（交點）';
+
+      // 完整公轉模式中，月球不在朔／望附近時顯示過渡月相與黃緯狀態
+      if (groundMode === 'transit') {
+        const phaseAngle = thetaDeg * DEG2RAD;
+        const mInfo = getMoonPhaseInfo((thetaDeg / 360) * SYNODIC_MONTH);
+        const seasonNear = Math.abs(newLatDeg) < 1.2;
+        return {
+          groundMode: 'transit', isSolar: false, isFullOrbit,
+          thetaDeg, nodeDeg, moonLatDeg, newLatDeg, fullLatDeg, dirWord,
+          distKm, distLabel, moonToSunRatio, phaseAngle,
+          obscuration: 0, umbraCov: 0,
+          status: 'transit',
+          typeName: `公轉中・${mInfo.name}`,
+          stageName: `黃緯 ${moonLatDeg >= 0 ? '+' : ''}${moonLatDeg.toFixed(1)}°（${dirWord}）`,
+          reason: seasonNear
+            ? '目前交點線對準太陽（食季）！月球繞到 0° 朔會發生日食、繞到 180° 望會發生月食。'
+            : `目前為非食季（朔偏 ${newLatDeg >= 0 ? '+' : ''}${newLatDeg.toFixed(1)}°、望偏 ${fullLatDeg >= 0 ? '+' : ''}${fullLatDeg.toFixed(1)}°），月球在黃道上下起伏，朔望皆不發生食。`
+        };
+      }
+
+      if (groundMode === 'solar') {
+        const rSun = 1.0;
+        const rMoon = moonToSunRatio;
+        const dx = effProgress * (rSun + rMoon) * 1.18;
+        // 朔時的黃緯決定垂直偏移（正值在上方 -> canvas -Y；負值在下方 -> canvas +Y）
+        const dy = -(newLatDeg / 5.1) * 3.1;
+        const sep = Math.hypot(dx, dy);
+        const absDy = Math.abs(dy);
+        const obscuration = circleOverlapArea(rSun, rMoon, sep) / (Math.PI * rSun * rSun);
+
+        const peakCanTotal = rMoon >= rSun && absDy <= (rMoon - rSun);
+        const peakCanAnnular = rMoon < rSun && absDy <= (rSun - rMoon);
+        const peakCanEclipse = absDy < (rSun + rMoon);
+        const sideLabel = newLatDeg > 0.08 ? '上方' : newLatDeg < -0.08 ? '下方' : '';
+
+        let status = 'none';
+        let typeName = peakCanTotal ? '日全食' : peakCanAnnular ? '日環食' : peakCanEclipse ? '日偏食' : '無日食（非食季）';
+        let stageName = '';
+        let reason = '';
+
+        if (!peakCanEclipse) {
+          status = 'none';
+          stageName = `未發生日食（新月從太陽${sideLabel}掠過）`;
+          reason = `此時交點線未對準太陽，朔月偏在黃道${sideLabel}（${newLatDeg >= 0 ? '+' : ''}${newLatDeg.toFixed(1)}°），月球影子從地球${sideLabel}錯過！`;
+        } else if (sep >= rSun + rMoon) {
+          status = 'outside';
+          stageName = effProgress < 0 ? '初虧前（尚無遮蔽）' : '復圓後（食相結束）';
+          reason = '拖動食程滑桿或按播放，觀察月球自西向東掩食太陽。';
+        } else if (rMoon >= rSun && sep <= (rMoon - rSun)) {
+          status = 'total';
+          stageName = Math.abs(effProgress) < 0.04 ? '食甚（日全食・可見日冕）' : (effProgress < 0 ? '食既 → 食甚（全食）' : '食甚 → 生光（全食）');
+          reason = '交點線對準太陽且月球靠近近地點，本影錐尖觸及地表，可見銀白日冕與鑽石環！';
+        } else if (rMoon < rSun && sep <= (rSun - rMoon)) {
+          status = 'annular';
+          stageName = Math.abs(effProgress) < 0.04 ? '食甚（日環食・火環）' : (effProgress < 0 ? '環食始 → 食甚' : '食甚 → 環食終');
+          reason = '交點線對準太陽但月球靠近遠地點，本影錐尖未觸及地表，偽本影區看見金色火環！';
+        } else {
+          status = 'partial';
+          if (Math.abs(effProgress) < 0.04 && !peakCanTotal && !peakCanAnnular) {
+            stageName = `食甚（日偏食・月偏${sideLabel}）`;
+          } else {
+            stageName = effProgress < 0 ? '偏食階段（初虧 → 食甚）' : '偏食階段（食甚 → 復圓）';
+          }
+          reason = peakCanTotal || peakCanAnnular
+            ? '目前月球正移入或移出日面，處於偏食過渡階段。'
+            : `月球略偏離交點中心（黃緯 ${newLatDeg >= 0 ? '+' : ''}${newLatDeg.toFixed(1)}°），觀測者位於半影區，僅見日偏食。`;
+        }
+
+        return {
+          groundMode: 'solar', isSolar: true, isFullOrbit,
+          thetaDeg, nodeDeg, moonLatDeg, newLatDeg, fullLatDeg, dirWord,
+          distKm, distLabel, moonToSunRatio,
+          rSun, rMoon, dx, dy, sep, obscuration,
+          status, typeName, stageName, reason
+        };
+      } else {
+        const rMoon = 1.0;
+        const rUmbra = 2.55;
+        const rPenumbra = 4.45;
+        const dx = effProgress * (rUmbra + rMoon) * 1.38;
+        const dy = -(fullLatDeg / 5.1) * 6.2;
+        const sep = Math.hypot(dx, dy);
+        const absDy = Math.abs(dy);
+        const umbraCov = circleOverlapArea(rMoon, rUmbra, sep) / (Math.PI * rMoon * rMoon);
+        const penumbraCov = circleOverlapArea(rMoon, rPenumbra, sep) / (Math.PI * rMoon * rMoon);
+
+        const peakTotal = absDy <= (rUmbra - rMoon);
+        const peakPartial = !peakTotal && absDy < (rUmbra + rMoon);
+        const peakPen = !peakTotal && !peakPartial && absDy < (rPenumbra + rMoon);
+        const sideLabel = fullLatDeg > 0.08 ? '上方' : fullLatDeg < -0.08 ? '下方' : '';
+
+        let status = 'none';
+        let typeName = peakTotal ? '月全食' : peakPartial ? '月偏食' : peakPen ? '半影月食' : '無月食（滿月全亮）';
+        let stageName = '';
+        let reason = '';
+
+        if (!peakTotal && !peakPartial && !peakPen) {
+          status = 'none';
+          stageName = `滿月全亮（從地球本影${sideLabel}通過）`;
+          reason = `此時為非食季，望月偏在黃道${sideLabel}（${fullLatDeg >= 0 ? '+' : ''}${fullLatDeg.toFixed(1)}°），從地球影子${sideLabel}繞過，不被地球遮住！`;
+        } else if (sep <= (rUmbra - rMoon)) {
+          status = 'lunar_total';
+          stageName = Math.abs(effProgress) < 0.06 ? '食甚（紅月亮／銅紅色）' : (effProgress < 0 ? '食既 → 食甚（全食）' : '食甚 → 生光（全食）');
+          reason = '交點線對準太陽，滿月完全沒入地球本影，地球大氣將紅光折射到月面形成銅紅色「紅月亮」！';
+        } else if (sep < (rUmbra + rMoon)) {
+          status = 'lunar_partial';
+          if (Math.abs(effProgress) < 0.05 && peakPartial) {
+            stageName = `食甚（月偏食・偏${sideLabel}）`;
+          } else {
+            stageName = effProgress < 0 ? '偏食階段（初虧 → 食甚）' : '偏食階段（食甚 → 復圓）';
+          }
+          reason = `月球略偏離交點（黃緯 ${fullLatDeg >= 0 ? '+' : ''}${fullLatDeg.toFixed(1)}°），部分進入地球本影形成月偏食。`;
+        } else if (sep < (rPenumbra + rMoon)) {
+          status = 'lunar_penumbral';
+          stageName = effProgress < 0 ? '半影食始（月面微暗）' : '半影食終（月面微暗）';
+          reason = '月球僅經過地球半影區，亮度稍微變暗，肉眼不易察覺明顯缺角。';
+        } else {
+          status = 'outside';
+          stageName = effProgress < 0 ? '初虧前（滿月）' : '復圓後（滿月）';
+          reason = '拖動食程滑桿或按播放，觀察滿月由西向東穿過地球本影與半影。';
+        }
+
+        return {
+          groundMode: 'lunar', isSolar: false, isFullOrbit,
+          thetaDeg, nodeDeg, moonLatDeg, newLatDeg, fullLatDeg, dirWord,
+          distKm, distLabel, moonToSunRatio,
+          rMoon, rUmbra, rPenumbra, dx, dy, sep,
+          obscuration: umbraCov, umbraCov, penumbraCov,
+          status, typeName, stageName, reason
+        };
+      }
+    }
 
     // =========================================================================
     // 共用 3D 觀測者小人建構函式（太空地球與地面天球完全同款造型）
@@ -1238,6 +1585,15 @@
     let spaceDirectHaloMesh = null;
     let spaceLunarSystemGroup, moonOrbitGroup, moonBodyGroup;
     let lastMoonOrbitKey = '';
+    // 日食月食太空子場景物件
+    let eclipseRootGroup, eclipseEarthGroup, eclipseTiltGroup, eclipseTiltInner, eclipseOrbitLine, eclipseNodeLine;
+    let eclipseAscNodeDot, eclipseDescNodeDot, eclipseHighLbl, eclipseLowLbl;
+    let eclipseTiltSector, eclipseTiltLbl;
+    let eclipseMoonGroup, eclipseMoonMesh, eclipseMoonMat;
+    let eclipseSolarConesGroup, eclipseSolarUmbra, eclipseSolarAntumbra, eclipseSolarPenumbra, eclipseEarthSpot;
+    let eclipseSolarUmbraLbl, eclipseSolarAntumbraLbl;
+    let eclipseLunarConesGroup, eclipseLunarUmbra, eclipseLunarPenumbra;
+    let lastEclipseTiltKey = '';
 
     const raycaster = new THREE.Raycaster();
     const pointerNDC = new THREE.Vector2();
@@ -1313,6 +1669,7 @@
 
       initSeasonsSubScene();
       initCloseSpaceSubScene();
+      initEclipseSubScene();
     }
 
     function initSeasonsSubScene() {
@@ -1706,7 +2063,7 @@
     }
 
     function updateCloseSpaceScene(basis) {
-      const showClose = state.focusLayer !== 'seasons';
+      const showClose = state.focusLayer === 'solar' || state.focusLayer === 'lunar';
       closeRootGroup.visible = showClose;
       if (!showClose) return;
 
@@ -1869,6 +2226,401 @@
         b.className = b.dataset.spaceView === preset
           ? 'space-view-btn min-h-[32px] px-2 rounded-lg bg-amber-500/25 border border-amber-400/75 text-amber-200 text-[11px] font-semibold transition'
           : 'space-view-btn min-h-[32px] px-2 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-300 text-[11px] font-medium transition';
+      });
+    }
+
+    // =========================================================================
+    // 太空視窗子場景 C：日食月食與黃白道 5.1° 夾角 3D 模型
+    // =========================================================================
+    function initEclipseSubScene() {
+      eclipseRootGroup = new THREE.Group();
+      eclipseRootGroup.visible = false;
+      spaceScene.add(eclipseRootGroup);
+
+      // 1. 太陽（位於 +X 側）
+      const sunMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(2.7, 40, 32),
+        new THREE.MeshBasicMaterial({ color: 0xfde047 })
+      );
+      sunMesh.position.set(20.5, 0, 0);
+      eclipseRootGroup.add(sunMesh);
+
+      const sunGlow = new THREE.Mesh(
+        new THREE.SphereGeometry(3.85, 32, 24),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.22, depthWrite: false })
+      );
+      sunGlow.position.set(20.5, 0, 0);
+      eclipseRootGroup.add(sunGlow);
+
+      const sunLbl = createTextSprite('☀ 太陽', { fontSize: 28, color: '#fef08a', borderColor: 'rgba(250,204,21,0.75)', scale: 1.9 });
+      sunLbl.position.set(20.5, 3.8, 0);
+      eclipseRootGroup.add(sunLbl);
+
+      // 平行陽光參考線（沿黃道面射向地球）
+      [-1.8, 0, 1.8].forEach(yOff => {
+        const rayGeo = new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(17.5, yOff, 0),
+          new THREE.Vector3(2.6, yOff, 0)
+        ]);
+        eclipseRootGroup.add(new THREE.Line(
+          rayGeo,
+          new THREE.LineBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: yOff === 0 ? 0.35 : 0.16 })
+        ));
+      });
+
+      // 2. 地球（位於原點，半徑 2.0；地軸 23.5° 隨公轉位置與白道交點線同步相對於太陽轉動）
+      eclipseEarthGroup = new THREE.Group();
+      const eMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(2.0, 48, 36),
+        new THREE.MeshStandardMaterial({ map: sharedEarthTex, roughness: 0.65, metalness: 0.05 })
+      );
+      eMesh.rotation.z = -23.5 * DEG2RAD;
+      eclipseEarthGroup.add(eMesh);
+      const axisGeo = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(0, -2.7, 0),
+        new THREE.Vector3(0, 2.7, 0)
+      ]);
+      const axisLine = new THREE.Line(axisGeo, new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.72 }));
+      axisLine.rotation.z = -23.5 * DEG2RAD;
+      eclipseEarthGroup.add(axisLine);
+      eclipseRootGroup.add(eclipseEarthGroup);
+
+      const earthLbl = createTextSprite('🌍 地球', { fontSize: 26, color: '#bae6fd', borderColor: 'rgba(56,189,248,0.65)', scale: 1.7 });
+      earthLbl.position.set(0, -3.15, 0);
+      eclipseRootGroup.add(earthLbl);
+
+      // 日食時地表本影/偽本影落點高亮環
+      eclipseEarthSpot = new THREE.Mesh(
+        new THREE.RingGeometry(0.16, 0.36, 32),
+        new THREE.MeshBasicMaterial({ color: 0xf43f5e, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+      );
+      eclipseEarthSpot.rotation.y = Math.PI / 2;
+      eclipseEarthSpot.position.set(2.03, 0, 0);
+      eclipseRootGroup.add(eclipseEarthSpot);
+
+      // 3. 黃道面基準環（琥珀金色，y = 0）
+      const eclipticPts = [];
+      for (let i = 0; i <= 128; i++) {
+        const a = (i / 128) * Math.PI * 2;
+        eclipticPts.push(new THREE.Vector3(Math.cos(a) * 11.2, 0, Math.sin(a) * 11.2));
+      }
+      const eclipticLine = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(eclipticPts),
+        new THREE.LineDashedMaterial({ color: 0xf59e0b, dashSize: 0.45, gapSize: 0.25, transparent: true, opacity: 0.55 })
+      );
+      eclipticLine.computeLineDistances();
+      eclipseRootGroup.add(eclipticLine);
+
+      // 黃道面半透明圓盤（方便視覺對照 5.1° 夾角）
+      const eclipticDisk = new THREE.Mesh(
+        new THREE.RingGeometry(2.3, 11.2, 72),
+        new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.055, side: THREE.DoubleSide, depthWrite: false })
+      );
+      eclipticDisk.rotation.x = Math.PI / 2;
+      eclipseRootGroup.add(eclipticDisk);
+
+      const eclipticLbl = createTextSprite('黃道面 (0°)', { fontSize: 22, color: '#fde68a', borderColor: 'rgba(245,158,11,0.5)', scale: 1.55 });
+      eclipticLbl.position.set(0, -0.55, 11.6);
+      eclipseRootGroup.add(eclipticLbl);
+
+      // 4. 白道面（永遠維持真實 5.1° 傾斜：一半在黃道上方、一半在下方；由交點線旋轉決定食季）
+      eclipseTiltGroup = new THREE.Group();
+      eclipseRootGroup.add(eclipseTiltGroup);
+
+      // 交點線（連接升交點與降交點，位於黃道面 y=0 上）
+      const nodeLineGeo = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(-1, 0, 0),
+        new THREE.Vector3(1, 0, 0)
+      ]);
+      eclipseNodeLine = new THREE.Line(
+        nodeLineGeo,
+        new THREE.LineDashedMaterial({ color: 0x34d399, dashSize: 0.055, gapSize: 0.035, transparent: true, opacity: 0.9 })
+      );
+      eclipseNodeLine.computeLineDistances();
+      eclipseTiltGroup.add(eclipseNodeLine);
+
+      eclipseAscNodeDot = new THREE.Group();
+      eclipseAscNodeDot.add(new THREE.Mesh(
+        new THREE.SphereGeometry(0.26, 20, 16),
+        new THREE.MeshBasicMaterial({ color: 0x34d399 })
+      ));
+      const ascLbl = createTextSprite('升交點', { fontSize: 20, color: '#6ee7b7', borderColor: 'rgba(52,211,153,0.7)', scale: 1.35 });
+      ascLbl.position.set(0, 0.72, 0);
+      eclipseAscNodeDot.add(ascLbl);
+      eclipseTiltGroup.add(eclipseAscNodeDot);
+
+      eclipseDescNodeDot = new THREE.Group();
+      eclipseDescNodeDot.add(new THREE.Mesh(
+        new THREE.SphereGeometry(0.26, 20, 16),
+        new THREE.MeshBasicMaterial({ color: 0x34d399 })
+      ));
+      const descLbl = createTextSprite('降交點', { fontSize: 20, color: '#6ee7b7', borderColor: 'rgba(52,211,153,0.7)', scale: 1.35 });
+      descLbl.position.set(0, 0.72, 0);
+      eclipseDescNodeDot.add(descLbl);
+      eclipseTiltGroup.add(eclipseDescNodeDot);
+
+      // 永遠傾斜 5.1°（視覺放大 14.3°）的白道面內層群組
+      eclipseTiltInner = new THREE.Group();
+      eclipseTiltInner.rotation.x = ECLIPSE_VIS_INC_RAD;
+      eclipseTiltGroup.add(eclipseTiltInner);
+
+      const moonOrbitPts = [];
+      for (let i = 0; i <= 128; i++) {
+        const a = (i / 128) * Math.PI * 2;
+        moonOrbitPts.push(new THREE.Vector3(Math.cos(a), 0, Math.sin(a)));
+      }
+      eclipseOrbitLine = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(moonOrbitPts),
+        new THREE.LineBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.9 })
+      );
+      eclipseTiltInner.add(eclipseOrbitLine);
+
+      const whiteDisk = new THREE.Mesh(
+        new THREE.RingGeometry(0.95, 1.0, 72),
+        new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false })
+      );
+      whiteDisk.rotation.x = Math.PI / 2;
+      eclipseOrbitLine.add(whiteDisk);
+
+      // 標示白道最高點（+5.1° 黃道上方）與最低點（-5.1° 黃道下方）
+      eclipseHighLbl = createTextSprite('白道 +5.1° (上)', { fontSize: 19, color: '#67e8f9', borderColor: 'rgba(34,211,238,0.6)', scale: 1.4 });
+      eclipseTiltInner.add(eclipseHighLbl);
+      eclipseLowLbl = createTextSprite('白道 -5.1° (下)', { fontSize: 19, color: '#a5b4fc', borderColor: 'rgba(129,140,248,0.6)', scale: 1.4 });
+      eclipseTiltInner.add(eclipseLowLbl);
+
+      // 黃白道夾角動態狀態標籤
+      eclipseTiltSector = new THREE.Mesh(
+        new THREE.BufferGeometry(),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.30, side: THREE.DoubleSide, depthWrite: false })
+      );
+      eclipseRootGroup.add(eclipseTiltSector);
+
+      eclipseTiltLbl = createTextSprite('白道傾角 5.1°｜食季', { fontSize: 22, color: '#67e8f9', borderColor: 'rgba(34,211,238,0.75)', scale: 1.85 });
+      eclipseTiltLbl.position.set(0, 4.2, 0);
+      eclipseRootGroup.add(eclipseTiltLbl);
+
+      // 5. 月球本體
+      eclipseMoonGroup = new THREE.Group();
+      eclipseMoonMat = new THREE.MeshStandardMaterial({
+        map: createMoonTexture(),
+        roughness: 0.86,
+        metalness: 0.02,
+        emissive: new THREE.Color(0x000000),
+        emissiveIntensity: 0
+      });
+      eclipseMoonMesh = new THREE.Mesh(new THREE.SphereGeometry(0.68, 40, 32), eclipseMoonMat);
+      eclipseMoonGroup.add(eclipseMoonMesh);
+      const mLbl = createTextSprite('🌙 月球', { fontSize: 24, color: '#e0f2fe', borderColor: 'rgba(56,189,248,0.75)', scale: 1.5 });
+      mLbl.position.set(0, 1.25, 0);
+      eclipseMoonGroup.add(mLbl);
+      eclipseRootGroup.add(eclipseMoonGroup);
+
+      // 6. 日食本影錐・偽本影錐・半影錐（以月球為原點指向 -X）
+      eclipseSolarConesGroup = new THREE.Group();
+      eclipseRootGroup.add(eclipseSolarConesGroup);
+
+      const UMBRA_LEN = 6.75;
+      eclipseSolarUmbra = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.015, 0.68, UMBRA_LEN, 44, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0x0f172a, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false })
+      );
+      eclipseSolarUmbra.rotation.z = Math.PI / 2;
+      eclipseSolarUmbra.position.set(-UMBRA_LEN / 2, 0, 0);
+      eclipseSolarConesGroup.add(eclipseSolarUmbra);
+
+      const ANTUMBRA_LEN = 5.4;
+      eclipseSolarAntumbra = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.56, 0.015, ANTUMBRA_LEN, 44, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.30, side: THREE.DoubleSide, depthWrite: false })
+      );
+      eclipseSolarAntumbra.rotation.z = Math.PI / 2;
+      eclipseSolarAntumbra.position.set(-UMBRA_LEN - ANTUMBRA_LEN / 2, 0, 0);
+      eclipseSolarConesGroup.add(eclipseSolarAntumbra);
+
+      const PENUMBRA_LEN = 11.5;
+      eclipseSolarPenumbra = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.45, 0.68, PENUMBRA_LEN, 44, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false })
+      );
+      eclipseSolarPenumbra.rotation.z = Math.PI / 2;
+      eclipseSolarPenumbra.position.set(-PENUMBRA_LEN / 2, 0, 0);
+      eclipseSolarConesGroup.add(eclipseSolarPenumbra);
+
+      eclipseSolarUmbraLbl = createTextSprite('月球本影錐', { fontSize: 21, color: '#fda4af', borderColor: 'rgba(244,63,94,0.6)', scale: 1.45 });
+      eclipseSolarUmbraLbl.position.set(-3.4, -1.15, 0);
+      eclipseSolarConesGroup.add(eclipseSolarUmbraLbl);
+
+      eclipseSolarAntumbraLbl = createTextSprite('偽本影（日環食區）', { fontSize: 21, color: '#fde68a', borderColor: 'rgba(245,158,11,0.75)', scale: 1.65 });
+      eclipseSolarAntumbraLbl.position.set(-7.6, 1.15, 0);
+      eclipseSolarConesGroup.add(eclipseSolarAntumbraLbl);
+
+      // 7. 月食地球本影錐・半影錐（以地球原點指向 -X）
+      eclipseLunarConesGroup = new THREE.Group();
+      eclipseRootGroup.add(eclipseLunarConesGroup);
+
+      const E_UMBRA_LEN = 16.0;
+      eclipseLunarUmbra = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.02, 2.0, E_UMBRA_LEN, 48, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0x7f1d1d, transparent: true, opacity: 0.48, side: THREE.DoubleSide, depthWrite: false })
+      );
+      eclipseLunarUmbra.rotation.z = Math.PI / 2;
+      eclipseLunarUmbra.position.set(-E_UMBRA_LEN / 2, 0, 0);
+      eclipseLunarConesGroup.add(eclipseLunarUmbra);
+
+      const E_PEN_LEN = 15.0;
+      eclipseLunarPenumbra = new THREE.Mesh(
+        new THREE.CylinderGeometry(4.2, 2.0, E_PEN_LEN, 48, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.14, side: THREE.DoubleSide, depthWrite: false })
+      );
+      eclipseLunarPenumbra.rotation.z = Math.PI / 2;
+      eclipseLunarPenumbra.position.set(-E_PEN_LEN / 2, 0, 0);
+      eclipseLunarConesGroup.add(eclipseLunarPenumbra);
+
+      const lUmbraLbl = createTextSprite('地球本影錐（紅月亮區）', { fontSize: 21, color: '#fca5a5', borderColor: 'rgba(239,68,68,0.65)', scale: 1.7 });
+      lUmbraLbl.position.set(-10.2, -2.05, 0);
+      eclipseLunarConesGroup.add(lUmbraLbl);
+
+      const lPenLbl = createTextSprite('地球半影錐', { fontSize: 20, color: '#cbd5e1', borderColor: 'rgba(148,163,184,0.55)', scale: 1.45 });
+      lPenLbl.position.set(-11.5, -3.65, 0);
+      eclipseLunarConesGroup.add(lPenLbl);
+    }
+
+    function updateEclipseSpaceScene(diag) {
+      const showEclipse = state.focusLayer === 'eclipse';
+      eclipseRootGroup.visible = showEclipse;
+      if (!showEclipse) return;
+
+      const isFull = diag.isFullOrbit;
+      const isSolar = diag.isSolar;
+      const moonOrbitR = (isFull || isSolar)
+        ? (7.4 + state.eclipseMoonDist * 3.0)
+        : (8.6 + state.eclipseMoonDist * 1.4);
+
+      // 白道面永遠保持 5.1° 傾斜，旋轉交點線朝向（nodeDeg）
+      eclipseOrbitLine.scale.set(moonOrbitR, 1, moonOrbitR);
+      eclipseNodeLine.scale.set(moonOrbitR, 1, 1);
+      eclipseAscNodeDot.position.set(moonOrbitR, 0, 0);
+      eclipseDescNodeDot.position.set(-moonOrbitR, 0, 0);
+      eclipseHighLbl.position.set(0, 0.85, -moonOrbitR);
+      eclipseLowLbl.position.set(0, -0.85, moonOrbitR);
+      eclipseTiltGroup.rotation.y = diag.nodeDeg * DEG2RAD;
+      // 真實物理連動：在太陽固定於 +X 的相對視角下，地球自轉軸與白道面隨公轉同步繞 Y 軸轉動
+      if (eclipseEarthGroup) eclipseEarthGroup.rotation.y = diag.nodeDeg * DEG2RAD;
+
+      // 計算月球在真實傾斜白道上的 3D 座標
+      const localMoon = getEclipseMoonPos3D(diag.thetaDeg, diag.nodeDeg, moonOrbitR);
+      eclipseMoonGroup.position.copy(localMoon);
+      eclipseMoonMesh.lookAt(0, 0, 0);
+
+      // 更新交點線與黃白道狀態標籤（僅在交點角或模式變化時重建）
+      const tiltKey = `${Math.round(diag.nodeDeg)}|${moonOrbitR.toFixed(1)}|${isFull ? 'f' : (isSolar ? 's' : 'l')}`;
+      if (tiltKey !== lastEclipseTiltKey) {
+        lastEclipseTiltKey = tiltKey;
+        // 在白道最高點方向繪製 5.1° 黃白夾角扇形（始終顯示真實 5.1° 傾角）
+        const secR = Math.min(moonOrbitR * 0.65, 5.8);
+        const verts = [];
+        const segs = 18;
+        const perpRad = (diag.nodeDeg + 90) * DEG2RAD;
+        const ux = Math.cos(perpRad), uz = -Math.sin(perpRad);
+        for (let i = 0; i < segs; i++) {
+          const a0 = (i / segs) * ECLIPSE_VIS_INC_RAD;
+          const a1 = ((i + 1) / segs) * ECLIPSE_VIS_INC_RAD;
+          verts.push(
+            0, 0, 0,
+            ux * Math.cos(a0) * secR, Math.sin(a0) * secR, uz * Math.cos(a0) * secR,
+            ux * Math.cos(a1) * secR, Math.sin(a1) * secR, uz * Math.cos(a1) * secR
+          );
+        }
+        eclipseTiltSector.geometry.dispose();
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+        eclipseTiltSector.geometry = geo;
+        eclipseTiltSector.visible = true;
+
+        const isSeason = Math.abs(diag.newLatDeg) < 0.9;
+        const lblText = isSeason
+          ? '白道恆傾 5.1°｜交點對準太陽（食季）'
+          : `白道恆傾 5.1°｜朔 ${diag.newLatDeg >= 0 ? '+' : ''}${diag.newLatDeg.toFixed(1)}°・望 ${diag.fullLatDeg >= 0 ? '+' : ''}${diag.fullLatDeg.toFixed(1)}°`;
+        const oldLbl = eclipseTiltLbl;
+        eclipseTiltLbl = createTextSprite(lblText, {
+          fontSize: 21,
+          color: isSeason ? '#fda4af' : '#67e8f9',
+          borderColor: isSeason ? 'rgba(244,63,94,0.75)' : 'rgba(34,211,238,0.75)',
+          scale: 2.15
+        });
+        eclipseTiltLbl.position.set(0, 4.35, 0);
+        eclipseRootGroup.remove(oldLbl);
+        if (oldLbl.material && oldLbl.material.map) oldLbl.material.map.dispose();
+        if (oldLbl.material) oldLbl.material.dispose();
+        eclipseRootGroup.add(eclipseTiltLbl);
+      }
+
+      // 顯示本影與半影錐：完整公轉模式下同時展示地球影錐與日側月球影錐
+      const showSolarCones = state.eclipseShowCones && (isFull ? localMoon.x > 0.5 : isSolar);
+      const showLunarCones = state.eclipseShowCones && (isFull ? true : !isSolar);
+      eclipseSolarConesGroup.visible = showSolarCones;
+      eclipseLunarConesGroup.visible = showLunarCones;
+
+      if (showSolarCones) {
+        eclipseSolarConesGroup.position.copy(localMoon);
+        const isAnnularDist = diag.moonToSunRatio < 1.0;
+        eclipseSolarAntumbra.visible = isAnnularDist;
+        eclipseSolarAntumbraLbl.visible = isAnnularDist && !isFull;
+        eclipseSolarUmbraLbl.visible = !isFull;
+        eclipseSolarUmbraLbl.position.set(-3.4, -1.15, 0);
+
+        const hitEarth = localMoon.x > 2.0 && (localMoon.y * localMoon.y + localMoon.z * localMoon.z) < (1.92 * 1.92);
+        eclipseEarthSpot.visible = hitEarth && (diag.status === 'total' || diag.status === 'annular' || diag.status === 'partial');
+        if (eclipseEarthSpot.visible) {
+          const sx = Math.sqrt(Math.max(0.05, 2.02 * 2.02 - localMoon.y * localMoon.y - localMoon.z * localMoon.z));
+          eclipseEarthSpot.position.set(sx, localMoon.y, localMoon.z);
+          eclipseEarthSpot.lookAt(sx * 2, localMoon.y * 2, localMoon.z * 2);
+          eclipseEarthSpot.material.color.setHex(diag.status === 'annular' ? 0xf59e0b : 0xf43f5e);
+        }
+      } else {
+        eclipseEarthSpot.visible = false;
+      }
+
+      // 月球顏色：進入地球本影越多，3D 月球越呈現銅紅色（紅月亮）
+      const cov = (diag.groundMode === 'lunar' && diag.umbraCov) ? diag.umbraCov : 0;
+      if (cov > 0.02) {
+        const r = 1.0 - cov * 0.15;
+        const g = 1.0 - cov * 0.68;
+        const b = 1.0 - cov * 0.80;
+        eclipseMoonMat.color.setRGB(r, g, b);
+        eclipseMoonMat.emissive.setHex(0x9a2b14);
+        eclipseMoonMat.emissiveIntensity = cov * 0.55;
+      } else {
+        eclipseMoonMat.color.setHex(0xffffff);
+        eclipseMoonMat.emissive.setHex(0x000000);
+        eclipseMoonMat.emissiveIntensity = 0;
+      }
+    }
+
+    function setEclipseCameraPreset(preset) {
+      state.eclipseSpacePreset = preset;
+      const isFull = state.eclipseMotionMode === 'full';
+      const isSolar = state.eclipseCategory === 'solar';
+      if (preset === 'side') {
+        spaceCamCtrl.targetTheta = 0.04;
+        spaceCamCtrl.targetPhi = 1.44;
+        spaceCamCtrl.targetRadius = isFull ? 31.0 : 29.0;
+        spaceCamCtrl.targetLookAt.set(isFull ? 0.5 : (isSolar ? 5.2 : -4.2), 0.35, 0);
+      } else if (preset === 'top') {
+        spaceCamCtrl.targetTheta = 0.0;
+        spaceCamCtrl.targetPhi = 0.06;
+        spaceCamCtrl.targetRadius = 29.5;
+        spaceCamCtrl.targetLookAt.set(isFull ? 0.5 : (isSolar ? 3.5 : -3.0), 0, 0);
+      } else if (preset === 'shadow') {
+        spaceCamCtrl.targetTheta = 0.18;
+        spaceCamCtrl.targetPhi = 1.42;
+        spaceCamCtrl.targetRadius = 14.2;
+        spaceCamCtrl.targetLookAt.set(isSolar ? 4.6 : -6.2, 0.25, 0);
+      }
+      document.querySelectorAll('.eclipse-view-btn').forEach(b => {
+        b.className = b.dataset.eclipseView === preset
+          ? 'eclipse-view-btn min-h-[32px] px-2 rounded-lg bg-rose-500/25 border border-rose-400/75 text-rose-200 text-[11px] font-semibold transition'
+          : 'eclipse-view-btn min-h-[32px] px-2 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-300 text-[11px] font-medium transition';
       });
     }
 
@@ -2427,18 +3179,455 @@
       ctx.restore();
     }
 
+    // =========================================================================
+    // 地面視角：日食・月食高畫質 2D 實況觀測（支援日全食/日環食/日偏食/月全食/月偏食/5.1°無食）
+    // =========================================================================
+    const ECLIPSE_STARS = Array.from({ length: 110 }, (_, i) => {
+      const s = Math.sin(i * 12.9898 + 78.233) * 43758.5453;
+      const s2 = Math.sin(i * 45.164 + 19.19) * 24634.6345;
+      const s3 = Math.sin(i * 93.989 + 7.77) * 15731.743;
+      return {
+        x: s - Math.floor(s),
+        y: (s2 - Math.floor(s2)) * 0.84,
+        r: 0.7 + (s3 - Math.floor(s3)) * 1.4,
+        a: 0.4 + ((i * 37) % 60) / 100
+      };
+    });
+
+    function lerpNum(a, b, t) {
+      return a + (b - a) * clamp(t, 0, 1);
+    }
+
+    function rgbStr(r, g, b, a = 1) {
+      return `rgba(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)}, ${a})`;
+    }
+
+    function renderEclipseGround2D(diag) {
+      const overlay = document.getElementById('eclipse-ground-overlay');
+      const canvas = document.getElementById('eclipse-ground-canvas');
+      if (!overlay || !canvas || state.focusLayer !== 'eclipse') return;
+
+      const w = overlay.clientWidth;
+      const h = overlay.clientHeight;
+      if (w < 10 || h < 10) return;
+
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const cw = Math.round(w * dpr);
+      const ch = Math.round(h * dpr);
+      if (canvas.width !== cw || canvas.height !== ch) {
+        canvas.width = cw;
+        canvas.height = ch;
+      }
+
+      const ctx = canvas.getContext('2d');
+      ctx.save();
+      ctx.scale(dpr, dpr);
+
+      const isScope = state.eclipseGroundView === 'scope';
+      const cx = w * 0.5;
+      const cy = isScope ? h * 0.48 : h * 0.44;
+      const baseUnit = Math.min(w, h) * (isScope ? 0.145 : 0.105);
+
+      if (diag.groundMode === 'transit') {
+        // ==================== 完整公轉過渡畫面（天空隨日月夾角平滑由白晝/晨昏漸變至夜晚） ====================
+        const sunSepDeg = Math.abs(wrapSignedDeg(diag.thetaDeg)); // 20° ~ 156°
+        const dayBlend = clamp(1 - (sunSepDeg - 20) / 70, 0, 1);   // 20° 較亮藍天 -> 90° 完全入夜
+        const nightGrad = ctx.createLinearGradient(0, 0, 0, h);
+        nightGrad.addColorStop(0, rgbStr(lerpNum(2, 24, dayBlend), lerpNum(6, 76, dayBlend), lerpNum(18, 152, dayBlend)));
+        nightGrad.addColorStop(0.72, rgbStr(lerpNum(9, 64, dayBlend), lerpNum(21, 126, dayBlend), lerpNum(43, 196, dayBlend)));
+        nightGrad.addColorStop(1, rgbStr(lerpNum(18, 138, dayBlend), lerpNum(34, 156, dayBlend), lerpNum(64, 198, dayBlend)));
+        ctx.fillStyle = nightGrad;
+        ctx.fillRect(0, 0, w, h);
+
+        const starVis = clamp(1 - dayBlend * 1.15, 0, 1);
+        if (starVis > 0.05) {
+          ECLIPSE_STARS.forEach(st => {
+            ctx.fillStyle = `rgba(226, 232, 240, ${st.a * 0.8 * starVis})`;
+            ctx.beginPath();
+            ctx.arc(st.x * w, st.y * h, st.r, 0, Math.PI * 2);
+            ctx.fill();
+          });
+        }
+
+        const tCy = h * 0.46;
+        const tR = Math.min(w, h) * (isScope ? 0.12 : 0.09);
+        const my = tCy - (diag.moonLatDeg / 5.1) * tR * 1.65;
+
+        if (state.eclipseShowGuides) {
+          ctx.save();
+          ctx.setLineDash([6, 5]);
+          ctx.lineWidth = 1.4;
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.45)';
+          ctx.beginPath(); ctx.moveTo(cx - tR * 3.0, tCy); ctx.lineTo(cx + tR * 3.0, tCy); ctx.stroke();
+          ctx.strokeStyle = 'rgba(34, 211, 238, 0.5)';
+          ctx.beginPath(); ctx.moveTo(cx - tR * 3.0, my); ctx.lineTo(cx + tR * 3.0, my); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.font = '600 11px system-ui, "Noto Sans TC", sans-serif';
+          ctx.fillStyle = 'rgba(253, 224, 71, 0.85)';
+          ctx.fillText('黃道面 (0°)', cx + tR * 1.9, tCy - 6);
+          ctx.fillStyle = 'rgba(103, 232, 249, 0.9)';
+          ctx.fillText(`白道黃緯 ${diag.moonLatDeg >= 0 ? '+' : ''}${diag.moonLatDeg.toFixed(1)}°`, cx + tR * 1.55, my - 6);
+          ctx.restore();
+        }
+
+        // 繪製當前月相
+        const cosP = Math.cos(diag.phaseAngle);
+        const waxing = diag.thetaDeg < 180;
+        ctx.save();
+        ctx.translate(cx, my);
+        ctx.beginPath(); ctx.arc(0, 0, tR, 0, Math.PI * 2); ctx.fillStyle = '#1e293b'; ctx.fill();
+        ctx.save(); ctx.beginPath(); ctx.arc(0, 0, tR, 0, Math.PI * 2); ctx.clip();
+        ctx.fillStyle = '#fef3c7';
+        ctx.beginPath();
+        if (waxing) {
+          ctx.arc(0, 0, tR, -Math.PI / 2, Math.PI / 2, false);
+          ctx.ellipse(0, 0, tR * Math.abs(cosP), tR, 0, Math.PI / 2, -Math.PI / 2, cosP > 0);
+        } else {
+          ctx.arc(0, 0, tR, Math.PI / 2, -Math.PI / 2, false);
+          ctx.ellipse(0, 0, tR * Math.abs(cosP), tR, 0, -Math.PI / 2, Math.PI / 2, cosP > 0);
+        }
+        ctx.closePath(); ctx.fill();
+        ctx.restore();
+        ctx.strokeStyle = 'rgba(226, 232, 240, 0.35)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(0, 0, tR, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      } else if (diag.isSolar) {
+        // 1. 動態日食天空（隨遮蔽率變暗，全食時呈現暮色與星點）
+        const darkT = diag.status === 'total'
+          ? 1.0
+          : Math.pow(clamp(diag.obscuration, 0, 1), 1.65) * 0.82;
+
+        const grad = ctx.createLinearGradient(0, 0, 0, h);
+        if (isScope) {
+          grad.addColorStop(0, '#03060f');
+          grad.addColorStop(1, '#080e1d');
+        } else {
+          const topR = lerpNum(26, 5, darkT), topG = lerpNum(98, 9, darkT), topB = lerpNum(188, 26, darkT);
+          const midR = lerpNum(88, 16, darkT), midG = lerpNum(164, 24, darkT), midB = lerpNum(232, 52, darkT);
+          const botR = lerpNum(188, 72, darkT), botG = lerpNum(222, 42, darkT), botB = lerpNum(248, 56, darkT);
+          grad.addColorStop(0, rgbStr(topR, topG, topB));
+          grad.addColorStop(0.68, rgbStr(midR, midG, midB));
+          grad.addColorStop(1, rgbStr(botR, botG, botB));
+        }
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, w, h);
+
+        // 日全食或深偏食時浮現星點
+        if (isScope || darkT > 0.45) {
+          const starAlpha = isScope ? 0.7 : clamp((darkT - 0.45) / 0.55, 0, 1);
+          ECLIPSE_STARS.forEach(st => {
+            ctx.fillStyle = `rgba(226, 232, 240, ${st.a * starAlpha})`;
+            ctx.beginPath();
+            ctx.arc(st.x * w, st.y * h, st.r, 0, Math.PI * 2);
+            ctx.fill();
+          });
+        }
+
+        const rSun = baseUnit * diag.rSun;
+        const rMoon = baseUnit * diag.rMoon;
+        const mx = cx + diag.dx * baseUnit;
+        const my = cy + diag.dy * baseUnit;
+
+        // 2. 輔助軌道線（黃道面 vs 白道面偏移）
+        if (state.eclipseShowGuides) {
+          ctx.save();
+          ctx.setLineDash([6, 5]);
+          ctx.lineWidth = 1.25;
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.35)';
+          ctx.beginPath(); ctx.moveTo(cx - rSun * 3.2, cy); ctx.lineTo(cx + rSun * 3.2, cy); ctx.stroke();
+
+          ctx.strokeStyle = 'rgba(34, 211, 238, 0.45)';
+          ctx.beginPath(); ctx.moveTo(cx - rSun * 3.2, my); ctx.lineTo(cx + rSun * 3.2, my); ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.font = '600 11px system-ui, "Noto Sans TC", sans-serif';
+          ctx.fillStyle = 'rgba(253, 224, 71, 0.78)';
+          ctx.fillText('黃道路徑', cx + rSun * 2.15, cy - 6);
+          if (Math.abs(diag.newLatDeg) > 0.1) {
+            ctx.fillStyle = 'rgba(103, 232, 249, 0.88)';
+            ctx.fillText(`白道（${diag.newLatDeg >= 0 ? '+' : ''}${diag.newLatDeg.toFixed(1)}°）`, cx + rSun * 1.4, my - 6);
+          }
+          ctx.restore();
+        }
+
+        // 3. 太陽外暈 / 日冕
+        if (diag.status === 'total') {
+          // 銀白色日冕羽狀光芒（日全食最大特色！）
+          ctx.save();
+          ctx.translate(cx, cy);
+          const coronaGrad = ctx.createRadialGradient(0, 0, rSun * 0.96, 0, 0, rSun * 3.1);
+          coronaGrad.addColorStop(0, 'rgba(255, 252, 240, 0.92)');
+          coronaGrad.addColorStop(0.18, 'rgba(226, 238, 255, 0.52)');
+          coronaGrad.addColorStop(0.55, 'rgba(186, 214, 255, 0.16)');
+          coronaGrad.addColorStop(1, 'rgba(186, 214, 255, 0)');
+          ctx.fillStyle = coronaGrad;
+          ctx.beginPath(); ctx.arc(0, 0, rSun * 3.1, 0, Math.PI * 2); ctx.fill();
+
+          // 放射狀日冕翼
+          for (let i = 0; i < 16; i++) {
+            const ang = (i / 16) * Math.PI * 2 + 0.12;
+            const len = rSun * (1.85 + (i % 2 === 0 ? 0.95 : 0.42) + Math.abs(Math.cos(ang)) * 0.65);
+            const g = ctx.createLinearGradient(0, 0, Math.cos(ang) * len, Math.sin(ang) * len);
+            g.addColorStop(0, 'rgba(248, 250, 252, 0.42)');
+            g.addColorStop(1, 'rgba(248, 250, 252, 0)');
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(ang - 0.12) * rSun * 0.98, Math.sin(ang - 0.12) * rSun * 0.98);
+            ctx.lineTo(Math.cos(ang) * len, Math.sin(ang) * len);
+            ctx.lineTo(Math.cos(ang + 0.12) * rSun * 0.98, Math.sin(ang + 0.12) * rSun * 0.98);
+            ctx.closePath();
+            ctx.fill();
+          }
+          // 粉紅色色球層細環
+          ctx.strokeStyle = 'rgba(251, 113, 133, 0.65)';
+          ctx.lineWidth = 2.2;
+          ctx.beginPath(); ctx.arc(0, 0, rSun * 1.01, 0, Math.PI * 2); ctx.stroke();
+          ctx.restore();
+        } else {
+          // 一般太陽柔和光暈（環食時特別凸顯火環光輝）
+          const glowMult = diag.status === 'annular' ? 2.2 : 2.5;
+          const sunGlow = ctx.createRadialGradient(cx, cy, rSun * 0.75, cx, cy, rSun * glowMult);
+          sunGlow.addColorStop(0, 'rgba(255, 245, 190, 0.95)');
+          sunGlow.addColorStop(0.42, diag.status === 'annular' ? 'rgba(251, 146, 60, 0.52)' : 'rgba(253, 224, 71, 0.36)');
+          sunGlow.addColorStop(1, 'rgba(253, 224, 71, 0)');
+          ctx.fillStyle = sunGlow;
+          ctx.beginPath(); ctx.arc(cx, cy, rSun * glowMult, 0, Math.PI * 2); ctx.fill();
+        }
+
+        // 4. 太陽本體
+        const sunBody = ctx.createRadialGradient(cx, cy, rSun * 0.1, cx, cy, rSun);
+        sunBody.addColorStop(0, '#fffef2');
+        sunBody.addColorStop(0.78, '#fde047');
+        sunBody.addColorStop(1, diag.status === 'annular' ? '#f97316' : '#f59e0b');
+        ctx.fillStyle = sunBody;
+        ctx.beginPath();
+        ctx.arc(cx, cy, rSun, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 5. 月球暗面（掩食太陽）
+        if (diag.status === 'none' || diag.status === 'outside') {
+          // 新月偏離太陽時，繪製半透明暗圓＋虛線外框方便辨識位置
+          ctx.save();
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+          ctx.beginPath(); ctx.arc(mx, my, rMoon, 0, Math.PI * 2); ctx.fill();
+          ctx.setLineDash([4, 4]);
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.8)';
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.font = 'bold 11px system-ui, "Noto Sans TC", sans-serif';
+          ctx.fillStyle = '#bae6fd';
+          ctx.textAlign = 'center';
+          ctx.fillText('新月（暗面）', mx, my - rMoon - 8);
+          ctx.restore();
+        } else {
+          ctx.fillStyle = '#070a12';
+          ctx.beginPath();
+          ctx.arc(mx, my, rMoon, 0, Math.PI * 2);
+          ctx.fill();
+
+          // 日全食邊緣鑽石環效果（食既 / 生光瞬間）
+          if (diag.status === 'total' && Math.abs(diag.sep - (diag.rMoon - diag.rSun)) < 0.035 && diag.sep > 0.005) {
+            const ang = Math.atan2(cy - my, cx - mx);
+            const bx = cx + Math.cos(ang) * rSun;
+            const by = cy + Math.sin(ang) * rSun;
+            const dGlow = ctx.createRadialGradient(bx, by, 1, bx, by, rSun * 0.55);
+            dGlow.addColorStop(0, 'rgba(255, 255, 255, 1)');
+            dGlow.addColorStop(0.25, 'rgba(254, 240, 138, 0.85)');
+            dGlow.addColorStop(1, 'rgba(254, 240, 138, 0)');
+            ctx.fillStyle = dGlow;
+            ctx.beginPath(); ctx.arc(bx, by, rSun * 0.55, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+      } else {
+        // ==================== 月食地面實況 ====================
+        const nightGrad = ctx.createLinearGradient(0, 0, 0, h);
+        nightGrad.addColorStop(0, '#02050e');
+        nightGrad.addColorStop(0.75, '#091326');
+        nightGrad.addColorStop(1, '#101f3a');
+        ctx.fillStyle = nightGrad;
+        ctx.fillRect(0, 0, w, h);
+
+        ECLIPSE_STARS.forEach(st => {
+          ctx.fillStyle = `rgba(226, 232, 240, ${st.a * 0.85})`;
+          ctx.beginPath();
+          ctx.arc(st.x * w, st.y * h, st.r, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        // 月食縮放比例讓地球本影、半影與 ±5.1° 上下滿月都完整呈現在安全視區內
+        const lunarCy = isScope ? h * 0.48 : h * 0.47;
+        const lunarUnit = Math.min(w, h) * (isScope ? 0.052 : 0.042);
+        const rMoon = lunarUnit * diag.rMoon;
+        const rUmbra = lunarUnit * diag.rUmbra;
+        const rPenumbra = lunarUnit * diag.rPenumbra;
+        const mx = cx + diag.dx * lunarUnit;
+        const my = lunarCy + diag.dy * lunarUnit;
+
+        // 1. 輔助影區圈（地球本影 & 半影）
+        if (state.eclipseShowGuides) {
+          ctx.save();
+          // 半影圈
+          ctx.fillStyle = 'rgba(148, 163, 184, 0.06)';
+          ctx.beginPath(); ctx.arc(cx, lunarCy, rPenumbra, 0, Math.PI * 2); ctx.fill();
+          ctx.setLineDash([5, 5]);
+          ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+
+          // 本影圈
+          ctx.fillStyle = 'rgba(127, 29, 29, 0.14)';
+          ctx.beginPath(); ctx.arc(cx, lunarCy, rUmbra, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = 'rgba(248, 113, 113, 0.55)';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+
+          // 白道移動路徑
+          ctx.strokeStyle = 'rgba(34, 211, 238, 0.45)';
+          ctx.beginPath(); ctx.moveTo(cx - rPenumbra * 1.15, my); ctx.lineTo(cx + rPenumbra * 1.15, my); ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.font = '600 11px system-ui, "Noto Sans TC", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = 'rgba(252, 165, 165, 0.85)';
+          ctx.fillText('地球本影區', cx, lunarCy + rUmbra + 14);
+          ctx.fillStyle = 'rgba(203, 213, 225, 0.7)';
+          ctx.fillText('地球半影區', cx, lunarCy + rPenumbra + 14);
+          ctx.restore();
+        }
+
+        // 2. 月球外暈（正常滿月銀白光暈 ↔ 月全食銅紅光暈）
+        const cov = diag.umbraCov || 0;
+        const mGlow = ctx.createRadialGradient(mx, my, rMoon * 0.7, mx, my, rMoon * 2.3);
+        mGlow.addColorStop(0, cov > 0.75 ? 'rgba(220, 72, 38, 0.42)' : 'rgba(248, 250, 252, 0.32)');
+        mGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = mGlow;
+        ctx.beginPath(); ctx.arc(mx, my, rMoon * 2.3, 0, Math.PI * 2); ctx.fill();
+
+        // 3. 繪製月球本體（裁剪在圓內以疊加地球半影與本影）
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(mx, my, rMoon, 0, Math.PI * 2);
+        ctx.clip();
+
+        // 滿月銀白底色
+        const mGrad = ctx.createRadialGradient(mx - rMoon * 0.25, my - rMoon * 0.25, rMoon * 0.1, mx, my, rMoon);
+        mGrad.addColorStop(0, '#fefce8');
+        mGrad.addColorStop(0.75, '#e2e8f0');
+        mGrad.addColorStop(1, '#cbd5e1');
+        ctx.fillStyle = mGrad;
+        ctx.fillRect(mx - rMoon, my - rMoon, rMoon * 2, rMoon * 2);
+
+        // 月海剪影紋理
+        ctx.fillStyle = 'rgba(100, 116, 139, 0.28)';
+        [[-0.25, -0.22, 0.32], [0.22, -0.1, 0.26], [-0.08, 0.24, 0.28], [0.3, 0.28, 0.18], [-0.42, 0.12, 0.2]].forEach(([ox, oy, or]) => {
+          ctx.beginPath();
+          ctx.arc(mx + ox * rMoon, my + oy * rMoon, or * rMoon, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        // 疊加地球半影（微暗）
+        const penGrad = ctx.createRadialGradient(cx, lunarCy, rUmbra * 0.9, cx, lunarCy, rPenumbra);
+        penGrad.addColorStop(0, 'rgba(15, 23, 42, 0.45)');
+        penGrad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+        ctx.fillStyle = penGrad;
+        ctx.beginPath(); ctx.arc(cx, lunarCy, rPenumbra, 0, Math.PI * 2); ctx.fill();
+
+        // 疊加地球本影（邊緣深暗褐 → 內部銅紅血月）
+        const umbGrad = ctx.createRadialGradient(cx, lunarCy, rUmbra * 0.1, cx, lunarCy, rUmbra);
+        umbGrad.addColorStop(0, 'rgba(145, 28, 12, 0.88)');
+        umbGrad.addColorStop(0.76, 'rgba(176, 46, 18, 0.85)');
+        umbGrad.addColorStop(0.94, 'rgba(30, 15, 18, 0.92)');
+        umbGrad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+        ctx.fillStyle = umbGrad;
+        ctx.beginPath(); ctx.arc(cx, lunarCy, rUmbra, 0, Math.PI * 2); ctx.fill();
+
+        ctx.restore();
+      }
+
+      // 6. 地面實景模式：底部柔和山巒剪影與仰望小人
+      if (!isScope) {
+        const horizY = h - 78;
+        ctx.fillStyle = '#070b14';
+        ctx.beginPath();
+        ctx.moveTo(0, h);
+        ctx.lineTo(0, horizY + 14);
+        ctx.quadraticCurveTo(w * 0.18, horizY - 12, w * 0.36, horizY + 10);
+        ctx.quadraticCurveTo(w * 0.56, horizY + 24, w * 0.78, horizY - 6);
+        ctx.quadraticCurveTo(w * 0.92, horizY - 16, w, horizY + 8);
+        ctx.lineTo(w, h);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        // 望遠鏡特寫十字準星框
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.18)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(cx, cy, Math.min(w, h) * 0.38, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    function applyEclipsePreset(preset) {
+      state.eclipsePreset = preset;
+      state.eclipseMotionMode = 'detail';
+      setAnimMode('eclipse');
+      if (preset === 'solar_total') {
+        state.eclipseCategory = 'solar';
+        state.eclipseNodeDeg = 0;
+        state.eclipseMoonDist = 0.12;
+        state.eclipseProgress = 0.0;
+      } else if (preset === 'solar_annular') {
+        state.eclipseCategory = 'solar';
+        state.eclipseNodeDeg = 0;
+        state.eclipseMoonDist = 0.92;
+        state.eclipseProgress = 0.0;
+      } else if (preset === 'solar_partial') {
+        state.eclipseCategory = 'solar';
+        state.eclipseNodeDeg = 351; // 朔黃緯約 +0.80° -> 日偏食
+        state.eclipseMoonDist = 0.38;
+        state.eclipseProgress = 0.0;
+      } else if (preset === 'lunar_total') {
+        state.eclipseCategory = 'lunar';
+        state.eclipseNodeDeg = 0;
+        state.eclipseMoonDist = 0.35;
+        state.eclipseProgress = 0.0;
+      } else if (preset === 'lunar_partial') {
+        state.eclipseCategory = 'lunar';
+        state.eclipseNodeDeg = 23; // 望黃緯約 +1.99° -> 月偏食
+        state.eclipseMoonDist = 0.35;
+        state.eclipseProgress = 0.0;
+      }
+      setEclipseCameraPreset(state.eclipseSpacePreset);
+      updateAll(false);
+    }
+
     function updateAll(rebuildOrbits = true) {
       state.dec = getDecFromOrbitDeg(state.orbitDeg, getEffectiveTilt());
       const solarData = computeSolarKinematics(state.lat, state.dec);
       const basis = getObserverSpaceBasis(state.lat, state.dec, state.hour);
 
+      if (state.focusLayer === 'eclipse') {
+        const diag = computeEclipseDiagnostics();
+        seasonsRootGroup.visible = false;
+        closeRootGroup.visible = false;
+        updateEclipseSpaceScene(diag);
+        renderEclipseGround2D(diag);
+        updateUI(solarData, basis, diag);
+        return;
+      }
+
+      if (eclipseRootGroup) eclipseRootGroup.visible = false;
       updateSeasonsScene();
       updateCloseSpaceScene(basis);
       updateGroundScene(solarData, basis, rebuildOrbits);
-      updateUI(solarData, basis);
+      updateUI(solarData, basis, null);
     }
 
-    function updateUI(solarData, basis) {
+    function updateUI(solarData, basis, eclipseDiag = null) {
       const dateInfo = getOrbitDateInfo(state.orbitDeg);
       const latDir = state.lat > 0 ? 'N' : state.lat < 0 ? 'S' : '';
       let latNote = Math.abs(state.lat - 23.5) < 0.1 ? ' (北回歸線)' : Math.abs(state.lat + 23.5) < 0.1 ? ' (南回歸線)' : Math.abs(state.lat) < 0.1 ? ' (赤道)' : '';
@@ -2573,6 +3762,99 @@
           ? 'orbit-shortcut-btn min-h-[40px] px-2.5 rounded-xl bg-amber-500/25 border border-amber-400/75 text-amber-200 font-bold text-xs transition'
           : 'orbit-shortcut-btn min-h-[40px] px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-semibold text-xs transition';
       });
+
+      if (state.focusLayer === 'eclipse' && eclipseDiag) {
+        const d = eclipseDiag;
+        const pct = Math.round((d.obscuration || 0) * 100);
+        const isFull = d.isFullOrbit;
+        const curLat = d.isFullOrbit ? d.moonLatDeg : (d.isSolar ? d.newLatDeg : d.fullLatDeg);
+        const latSign = curLat >= 0 ? '+' : '';
+        const isOffSeason = Math.abs(d.newLatDeg) >= 3.5;
+
+        const typeEl = document.getElementById('top-eclipse-type');
+        const tiltEl = document.getElementById('top-eclipse-tilt');
+        const distEl = document.getElementById('top-eclipse-dist');
+        const stageEl = document.getElementById('top-eclipse-stage-box');
+        if (typeEl) typeEl.textContent = d.typeName;
+        if (tiltEl) {
+          tiltEl.textContent = `白道恆傾 5.1°（目前黃緯 ${latSign}${curLat.toFixed(1)}°）`;
+        }
+        if (distEl) distEl.textContent = `${d.distKm.toFixed(1)} 萬 km（${d.distLabel}）`;
+        if (stageEl) stageEl.textContent = `階段：${d.stageName}`;
+
+        const eTitle = document.getElementById('ecard-title');
+        const eMetric = document.getElementById('ecard-metric');
+        const eReason = document.getElementById('ecard-reason');
+        const iconMap = {
+          total: '🌑', annular: '💍', partial: '🌗',
+          lunar_total: '🔴', lunar_partial: '🌘', lunar_penumbral: '🌕',
+          transit: '🌙', none: '✨', outside: d.isSolar ? '☀️' : '🌕'
+        };
+        if (eTitle) eTitle.textContent = `${iconMap[d.status] || '🌑'} ${d.typeName}・${d.stageName.split('（')[0]}`;
+        if (eMetric) {
+          eMetric.textContent = d.groundMode === 'transit'
+            ? `公轉 ${Math.round(d.thetaDeg)}°｜黃緯 ${latSign}${d.moonLatDeg.toFixed(1)}°`
+            : d.isSolar
+              ? `遮蔽 ${pct}%｜月/日 ${(d.moonToSunRatio * 100).toFixed(0)}%`
+              : `進入本影 ${pct}%`;
+        }
+        if (eReason) eReason.textContent = d.reason;
+
+        const progEl = document.getElementById('eclipse-progress-slider');
+        const progQ = document.getElementById('eclipse-progress-quick');
+        const tiltSl = document.getElementById('eclipse-tilt-slider');
+        const distSl = document.getElementById('eclipse-dist-slider');
+        if (progEl && progQ) {
+          if (isFull) {
+            progEl.min = '0'; progEl.max = '360'; progEl.step = '0.5'; progEl.value = state.eclipseOrbitDeg;
+            progQ.min = '0'; progQ.max = '360'; progQ.step = '0.5'; progQ.value = state.eclipseOrbitDeg;
+          } else {
+            progEl.min = '-1'; progEl.max = '1'; progEl.step = '0.005'; progEl.value = state.eclipseProgress;
+            progQ.min = '-1'; progQ.max = '1'; progQ.step = '0.005'; progQ.value = state.eclipseProgress;
+          }
+        }
+        if (tiltSl) tiltSl.value = Math.round(d.nodeDeg);
+        if (distSl) distSl.value = state.eclipseMoonDist;
+
+        const dProg = document.getElementById('drawer-eclipse-prog-text');
+        const dTilt = document.getElementById('drawer-eclipse-tilt-text');
+        const dDist = document.getElementById('drawer-eclipse-dist-text');
+        if (dProg) {
+          dProg.textContent = isFull
+            ? `公轉 ${Math.round(d.thetaDeg)}°（0°朔／180°望）`
+            : `${d.stageName.split('（')[0]} (${pct}%)`;
+        }
+        if (dTilt) {
+          const sTxt = Math.abs(d.newLatDeg) < 0.8 ? '食季・交點對準太陽' : `朔 ${d.newLatDeg >= 0 ? '+' : ''}${d.newLatDeg.toFixed(1)}° / 望 ${d.fullLatDeg >= 0 ? '+' : ''}${d.fullLatDeg.toFixed(1)}°`;
+          dTilt.textContent = `交點 ${Math.round(d.nodeDeg)}°（${sTxt}）`;
+        }
+        if (dDist) {
+          const hint = d.moonToSunRatio >= 1.0 ? '本影觸及地表 → 日全食' : '本影錐尖未觸及地表 → 日環食';
+          dDist.textContent = `${d.distKm.toFixed(1)} 萬 km（${d.distLabel}・${hint}）`;
+        }
+
+        document.querySelectorAll('.eclipse-preset-btn').forEach(btn => {
+          const active = !isFull && btn.dataset.eclipsePreset === state.eclipsePreset && !isOffSeason;
+          btn.className = active
+            ? 'eclipse-preset-btn min-h-[40px] px-2.5 rounded-xl bg-rose-500/25 border border-rose-400/75 text-rose-200 font-bold text-xs transition'
+            : 'eclipse-preset-btn min-h-[40px] px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-semibold text-xs transition';
+        });
+        const tiltToggleBtn = document.getElementById('btn-eclipse-tilt-toggle');
+        if (tiltToggleBtn) {
+          tiltToggleBtn.className = isOffSeason
+            ? 'min-h-[40px] px-2.5 rounded-xl bg-cyan-500/25 border border-cyan-400/80 text-cyan-200 font-bold text-xs transition'
+            : 'min-h-[40px] px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-cyan-500/50 text-cyan-200 font-semibold text-xs transition';
+          tiltToggleBtn.textContent = !isOffSeason
+            ? '📐 ±5.1° 非食季'
+            : (d.newLatDeg > 0 ? '📐 朔上/望下（點擊反轉）' : '📐 朔下/望上（點擊回食季）');
+        }
+        const fullBtn = document.getElementById('btn-eclipse-full-orbit');
+        if (fullBtn) {
+          fullBtn.className = isFull
+            ? 'min-h-[40px] px-2.5 rounded-xl bg-emerald-500/25 border border-emerald-400/80 text-emerald-200 font-bold text-xs transition'
+            : 'min-h-[40px] px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-emerald-500/50 text-emerald-200 font-semibold text-xs transition';
+        }
+      }
     }
 
     function jumpToOrbitDeg(deg) {
@@ -2589,7 +3871,7 @@
       if (state.isPlaying) {
         btn.textContent = '⏸ 暫停';
       } else {
-        const labels = { rotation: '▶ 播放自轉', year: '▶ 播放公轉', orbit: '▶ 播放月相' };
+        const labels = { rotation: '▶ 播放自轉', year: '▶ 播放公轉', orbit: '▶ 播放月相', eclipse: '▶ 播放食程', eclipse_full: '▶ 播放360°公轉' };
         btn.textContent = labels[state.animMode] || '▶ 播放';
       }
     }
@@ -2602,7 +3884,9 @@
           el.classList.add('hidden');
         } else {
           el.classList.toggle('hidden', !allowed);
-          if (el.id === 'bar-lunar-shortcuts') el.classList.toggle('flex', allowed);
+          if (el.id === 'bar-lunar-shortcuts' || el.id === 'bar-eclipse-shortcuts' || el.id === 'top-eclipse-summary' || el.id === 'top-normal-summary') {
+            el.classList.toggle('flex', allowed);
+          }
         }
       });
     }
@@ -2618,30 +3902,55 @@
       updatePlayButtonLabel();
     }
 
+    let lastHdrH = 0, lastBtmH = 0;
     function syncLayoutVars() {
       const hdr = document.getElementById('top-header');
       const btm = document.getElementById('bottom-sheet');
-      if (hdr) document.documentElement.style.setProperty('--header-h', `${hdr.offsetHeight}px`);
-      if (btm) document.documentElement.style.setProperty('--bottom-bar-h', `${btm.offsetHeight}px`);
+      const hh = hdr ? hdr.offsetHeight : 0;
+      const bh = btm ? btm.offsetHeight : 0;
+      if (hh !== lastHdrH || bh !== lastBtmH) {
+        lastHdrH = hh;
+        lastBtmH = bh;
+        document.documentElement.style.setProperty('--header-h', `${hh}px`);
+        document.documentElement.style.setProperty('--bottom-bar-h', `${bh}px`);
+        handleResize();
+      }
     }
 
     function setFocusLayer(layer) {
       state.focusLayer = layer;
       const isSeasons = layer === 'seasons';
       const isLunar = layer === 'lunar';
+      const isEclipse = layer === 'eclipse';
 
       // 切換焦點模式時自動連動對應的自動播放模式與專屬變因控制項
-      setAnimMode(isSeasons ? 'year' : isLunar ? 'orbit' : 'rotation');
+      setAnimMode(isSeasons ? 'year' : isLunar ? 'orbit' : isEclipse ? 'eclipse' : 'rotation');
       syncModeControls(layer);
 
       document.getElementById('season-view-btns').classList.toggle('hidden', !isSeasons);
       document.getElementById('season-view-btns').classList.toggle('flex', isSeasons);
-      document.getElementById('space-view-btns').classList.toggle('hidden', isSeasons);
-      document.getElementById('space-view-btns').classList.toggle('flex', !isSeasons);
+      document.getElementById('eclipse-view-btns').classList.toggle('hidden', !isEclipse);
+      document.getElementById('eclipse-view-btns').classList.toggle('flex', isEclipse);
+      document.getElementById('space-view-btns').classList.toggle('hidden', isSeasons || isEclipse);
+      document.getElementById('space-view-btns').classList.toggle('flex', !isSeasons && !isEclipse);
       document.getElementById('season-info-card').classList.toggle('hidden', !isSeasons);
-      document.getElementById('space-callout').classList.toggle('hidden', isSeasons);
-      document.getElementById('space-callout').classList.toggle('sm:flex', !isSeasons);
+      document.getElementById('space-callout').classList.toggle('hidden', isSeasons || isEclipse);
+      document.getElementById('space-callout').classList.toggle('sm:flex', !isSeasons && !isEclipse);
       document.getElementById('moon-viewfinder').classList.toggle('hidden', !isLunar);
+
+      // 地面視角切換：日食月食模式顯示實況畫布與專屬按鈕
+      document.getElementById('eclipse-ground-overlay').classList.toggle('hidden', !isEclipse);
+      document.getElementById('ground-3d-view-btns').classList.toggle('hidden', isEclipse);
+      document.getElementById('ground-3d-view-btns').classList.toggle('flex', !isEclipse);
+      document.getElementById('eclipse-ground-btns').classList.toggle('hidden', !isEclipse);
+      document.getElementById('eclipse-ground-btns').classList.toggle('flex', isEclipse);
+
+      const gBadge = document.getElementById('ground-title-badge');
+      if (gBadge) {
+        gBadge.innerHTML = isEclipse
+          ? `<span class="w-2 h-2 rounded-full bg-rose-400 animate-pulse"></span><span>地面觀測視角｜日食・月食實況</span>`
+          : `<span class="w-2 h-2 rounded-full bg-sky-400"></span><span>地面天球視角｜平行軌道呼拉圈</span>`;
+      }
 
       const badge = document.getElementById('space-title-badge');
       if (isSeasons) {
@@ -2650,17 +3959,25 @@
       } else if (isLunar) {
         badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-sky-400 animate-pulse"></span><span>太空日地月系統與月相</span>`;
         setSpaceCameraPreset('system');
+      } else if (isEclipse) {
+        badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-400 animate-pulse"></span><span>太空日食月食與黃白道 5.1° 夾角</span>`;
+        setEclipseCameraPreset(state.eclipseSpacePreset);
       } else {
         badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span><span>太空晨昏線與局部方位</span>`;
         setSpaceCameraPreset('terminator');
       }
 
+      const colorClass = layer === 'seasons' ? 'bg-emerald-500'
+        : layer === 'lunar' ? 'bg-sky-500'
+        : layer === 'eclipse' ? 'bg-rose-500'
+        : 'bg-amber-500';
       document.querySelectorAll('.focus-btn').forEach(b => {
         const active = b.dataset.focus === layer;
         b.className = active
-          ? `focus-btn min-h-[32px] px-2.5 rounded-lg ${layer === 'seasons' ? 'bg-emerald-500' : layer === 'lunar' ? 'bg-sky-500' : 'bg-amber-500'} text-slate-950 font-bold text-[11px] sm:text-xs transition`
+          ? `focus-btn min-h-[32px] px-2.5 rounded-lg ${colorClass} text-slate-950 font-bold text-[11px] sm:text-xs transition`
           : 'focus-btn min-h-[32px] px-2.5 rounded-lg text-slate-300 hover:text-white font-medium text-[11px] sm:text-xs transition';
       });
+      syncLayoutVars();
       updateAll(true);
     }
 
@@ -2681,10 +3998,11 @@
     function setDrawerOpen(open) {
       state.isDrawerOpen = open;
       const d = document.getElementById('bottom-sheet-drawer');
-      d.style.maxHeight = open ? '42dvh' : '0px';
+      d.style.maxHeight = open ? '36dvh' : '0px';
       d.style.opacity = open ? '1' : '0';
       document.getElementById('sheet-toggle-icon').textContent = open ? '▼' : '▲';
       document.getElementById('sheet-toggle-text').textContent = open ? '收合設定' : '展開設定';
+      requestAnimationFrame(syncLayoutVars);
     }
 
     function handleResize() {
@@ -2700,6 +4018,9 @@
         groundCamera.updateProjectionMatrix();
         groundRenderer.setSize(gh.clientWidth, gh.clientHeight);
       }
+      if (state.focusLayer === 'eclipse') {
+        renderEclipseGround2D(computeEclipseDiagnostics());
+      }
     }
 
     function bindEvents() {
@@ -2711,8 +4032,75 @@
       });
 
       document.querySelectorAll('.season-view-btn').forEach(b => b.addEventListener('click', () => setSeasonCameraPreset(b.dataset.seasonView)));
+      document.querySelectorAll('.eclipse-view-btn').forEach(b => b.addEventListener('click', () => setEclipseCameraPreset(b.dataset.eclipseView)));
       document.querySelectorAll('.space-view-btn').forEach(b => b.addEventListener('click', () => setSpaceCameraPreset(b.dataset.spaceView)));
       document.querySelectorAll('.ground-view-btn').forEach(b => b.addEventListener('click', () => setGroundCameraPreset(b.dataset.groundView)));
+      document.querySelectorAll('.eclipse-ground-btn').forEach(b => b.addEventListener('click', () => {
+        state.eclipseGroundView = b.dataset.eclipseGround;
+        document.querySelectorAll('.eclipse-ground-btn').forEach(btn => {
+          btn.className = btn.dataset.eclipseGround === state.eclipseGroundView
+            ? 'eclipse-ground-btn min-h-[32px] px-2 rounded-lg bg-rose-500/25 border border-rose-400/75 text-rose-200 text-[11px] font-semibold transition'
+            : 'eclipse-ground-btn min-h-[32px] px-2 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-300 text-[11px] font-medium transition';
+        });
+        if (state.focusLayer === 'eclipse') renderEclipseGround2D(computeEclipseDiagnostics());
+      }));
+      document.querySelectorAll('.eclipse-preset-btn').forEach(b => b.addEventListener('click', () => {
+        state.isPlaying = false; updatePlayButtonLabel();
+        applyEclipsePreset(b.dataset.eclipsePreset);
+      }));
+      document.getElementById('btn-eclipse-tilt-toggle').addEventListener('click', () => {
+        state.isPlaying = false; updatePlayButtonLabel();
+        const nd = ((state.eclipseNodeDeg % 360) + 360) % 360;
+        // 三段循環：0° 食季(交點) → 270° 非食季(朔偏上+5.1°/望偏下-5.1°) → 90° 非食季(朔偏下-5.1°/望偏上+5.1°)
+        if (Math.abs(nd - 270) < 25) state.eclipseNodeDeg = 90;
+        else if (Math.abs(nd - 90) < 25) state.eclipseNodeDeg = 0;
+        else state.eclipseNodeDeg = 270;
+        state.eclipseProgress = 0.0;
+        updateAll(false);
+      });
+      document.getElementById('btn-eclipse-full-orbit').addEventListener('click', () => {
+        const enteringFull = state.eclipseMotionMode !== 'full';
+        state.eclipseMotionMode = enteringFull ? 'full' : 'detail';
+        if (enteringFull) {
+          state.eclipseOrbitDeg = state.eclipseCategory === 'solar' ? 0 : 180;
+          setAnimMode('eclipse_full');
+          state.isPlaying = true;
+          updatePlayButtonLabel();
+        } else {
+          setAnimMode('eclipse');
+          state.isPlaying = false;
+          updatePlayButtonLabel();
+        }
+        setEclipseCameraPreset(state.eclipseSpacePreset);
+        updateAll(false);
+      });
+      const onEclipseProgress = e => {
+        state.isPlaying = false; updatePlayButtonLabel();
+        if (state.eclipseMotionMode === 'full') {
+          state.eclipseOrbitDeg = parseFloat(e.target.value);
+        } else {
+          state.eclipseProgress = parseFloat(e.target.value);
+        }
+        updateAll(false);
+      };
+      document.getElementById('eclipse-progress-slider').addEventListener('input', onEclipseProgress);
+      document.getElementById('eclipse-progress-quick').addEventListener('input', onEclipseProgress);
+      document.getElementById('eclipse-tilt-slider').addEventListener('input', e => {
+        state.eclipseNodeDeg = parseFloat(e.target.value);
+        updateAll(false);
+      });
+      document.getElementById('eclipse-dist-slider').addEventListener('input', e => {
+        state.eclipseMoonDist = parseFloat(e.target.value);
+        updateAll(false);
+      });
+      document.getElementById('chk-eclipse-cones').addEventListener('change', e => {
+        state.eclipseShowCones = e.target.checked;
+        updateAll(false);
+      });
+      document.getElementById('chk-eclipse-guides').addEventListener('change', e => {
+        state.eclipseShowGuides = e.target.checked;
+        updateAll(false);
+      });
       document.querySelectorAll('.orbit-shortcut-btn').forEach(b => b.addEventListener('click', () => jumpToOrbitDeg(parseFloat(b.dataset.orbitDeg))));
 
       document.getElementById('btn-sunrise').addEventListener('click', () => {
@@ -2744,7 +4132,15 @@
       });
 
       document.querySelectorAll('.anim-mode-btn').forEach(b => b.addEventListener('click', () => {
+        if (b.dataset.anim === 'eclipse_full') {
+          state.eclipseMotionMode = 'full';
+          setEclipseCameraPreset(state.eclipseSpacePreset);
+        } else if (b.dataset.anim === 'eclipse') {
+          state.eclipseMotionMode = 'detail';
+          setEclipseCameraPreset(state.eclipseSpacePreset);
+        }
         setAnimMode(b.dataset.anim);
+        updateAll(false);
       }));
 
       document.querySelectorAll('.lat-preset-btn').forEach(b => b.addEventListener('click', () => {
@@ -2849,6 +4245,13 @@
         } else if (state.animMode === 'rotation') {
           state.hour = (state.hour + 0.035) % 24;
           updateAll(false);
+        } else if (state.animMode === 'eclipse') {
+          state.eclipseProgress += 0.0045;
+          if (state.eclipseProgress > 1.0) state.eclipseProgress = -1.0;
+          updateAll(false);
+        } else if (state.animMode === 'eclipse_full') {
+          state.eclipseOrbitDeg = (state.eclipseOrbitDeg + 0.45) % 360;
+          updateAll(false);
         } else {
           state.moonAge = (state.moonAge + 0.04) % SYNODIC_MONTH;
           updateAll(false);
@@ -2863,7 +4266,7 @@
         spaceCamCtrl.updateCamera(spaceCamera);
         spaceRenderer.render(spaceScene, spaceCamera);
       }
-      if (state.viewMode !== 'space') {
+      if (state.viewMode !== 'space' && state.focusLayer !== 'eclipse') {
         groundCamCtrl.updateCamera(groundCamera);
         groundRenderer.render(groundScene, groundCamera);
       }
