@@ -1,0 +1,2592 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>3D 日地月相對運動・四季變化・日出日落雙視角模擬器</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      overscroll-behavior: none;
+      background-color: #03060f;
+      font-family: system-ui, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+      color: #f1f5f9;
+      touch-action: none;
+    }
+    #viewport-wrapper {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      z-index: 1;
+      touch-action: none;
+    }
+    @media (min-width: 768px) {
+      #viewport-wrapper {
+        flex-direction: row;
+      }
+    }
+    .sim-pane {
+      position: relative;
+      flex: 1 1 50%;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      touch-action: none;
+    }
+    :root {
+      --header-h: 108px;
+      --bottom-bar-h: 74px;
+    }
+    .sim-pane canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: grab;
+    }
+    .sim-pane canvas:active {
+      cursor: grabbing;
+    }
+    #space-hud {
+      top: calc(var(--header-h) + 8px);
+    }
+    #ground-hud {
+      top: 10px;
+    }
+    @media (min-width: 768px) {
+      #ground-hud {
+        top: calc(var(--header-h) + 8px);
+      }
+    }
+    #season-info-card,
+    #space-callout,
+    #moon-viewfinder {
+      bottom: calc(var(--bottom-bar-h) + 10px);
+    }
+    .glass-panel {
+      background: rgba(8, 13, 28, 0.88);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.72);
+    }
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 8px;
+      background: rgba(51, 65, 85, 0.92);
+      border-radius: 999px;
+      outline: none;
+      touch-action: pan-x;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #f59e0b;
+      cursor: pointer;
+      border: 2.5px solid #ffffff;
+      box-shadow: 0 0 10px rgba(245, 158, 11, 0.95);
+    }
+    input[type="range"].season-slider::-webkit-slider-thumb {
+      background: #34d399;
+      box-shadow: 0 0 10px rgba(52, 211, 153, 0.95);
+    }
+    input[type="range"].moon-slider::-webkit-slider-thumb {
+      background: #38bdf8;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.95);
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #f59e0b;
+      cursor: pointer;
+      border: 2.5px solid #ffffff;
+      box-shadow: 0 0 10px rgba(245, 158, 11, 0.95);
+    }
+    #bottom-sheet-drawer {
+      transition: max-height 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+    #bottom-sheet-drawer::-webkit-scrollbar,
+    .no-scrollbar::-webkit-scrollbar {
+      width: 4px;
+      height: 0px;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 雙視角 3D 主畫布容器 -->
+  <main id="viewport-wrapper">
+    <!-- 視窗 A：太空視角（依焦點模式切換「晨昏線 / 日地月系統」或「圖7-11 四季公轉軌道」） -->
+    <section id="space-pane" class="sim-pane border-b md:border-b-0 md:border-r border-slate-800/90">
+      <div id="space-canvas-host" class="w-full h-full"></div>
+
+      <!-- 視窗 A 頂部浮動控制列（外層 pointer-events-none） -->
+      <div id="space-hud" class="absolute left-2.5 right-2.5 z-10 flex flex-wrap items-center justify-between gap-1.5 pointer-events-none">
+        <div id="space-title-badge" class="pointer-events-auto inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-950/85 border border-amber-500/45 text-[11px] sm:text-xs font-bold text-amber-300 shadow">
+          <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+          <span>太空晨昏線與局部方位</span>
+        </div>
+
+        <!-- 四季公轉視窗專屬視角按鈕 -->
+        <div id="season-view-btns" class="hidden pointer-events-auto items-center gap-1 flex-wrap">
+          <button data-season-view="textbook" class="season-view-btn min-h-[32px] px-2 rounded-lg bg-emerald-500/25 border border-emerald-400/75 text-emerald-200 text-[11px] font-semibold transition">
+            📖 課本圖視角
+          </button>
+          <button data-season-view="northpole" class="season-view-btn min-h-[32px] px-2 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-300 text-[11px] font-medium transition">
+            🧭 北極俯視
+          </button>
+          <button data-season-view="direct" class="season-view-btn min-h-[32px] px-2 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-300 text-[11px] font-medium transition">
+            📐 直射側面
+          </button>
+          <button data-season-view="follow" class="season-view-btn min-h-[32px] px-2 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-300 text-[11px] font-medium transition">
+            🎯 追蹤地球
+          </button>
+        </div>
+
+        <!-- 日出日落 / 日地月 太空視角按鈕 -->
+        <div id="space-view-btns" class="pointer-events-auto flex items-center gap-1 flex-wrap">
+          <button data-space-view="terminator" class="space-view-btn min-h-[32px] px-2 rounded-lg bg-amber-500/25 border border-amber-400/75 text-amber-200 text-[11px] font-semibold transition">
+            晨昏線特寫
+          </button>
+          <button data-space-view="northpole" class="space-view-btn min-h-[32px] px-2 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-300 text-[11px] font-medium transition">
+            北極俯視
+          </button>
+          <button data-space-view="system" class="space-view-btn min-h-[32px] px-2 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-300 text-[11px] font-medium transition">
+            日地月全景
+          </button>
+        </div>
+      </div>
+
+      <!-- 四季變化精簡資訊小卡（支援手機收合） -->
+      <aside id="season-info-card" class="hidden absolute left-2.5 z-20 glass-panel rounded-2xl p-2 sm:p-2.5 w-[216px] sm:w-[272px] pointer-events-auto transition-all">
+        <div class="flex items-center justify-between gap-1 pb-1.5 border-b border-slate-800/90">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span class="text-xs">🍂</span>
+            <span id="scard-title" class="text-[11px] sm:text-xs font-bold text-amber-300 truncate">夏至（約 6/21）</span>
+          </div>
+          <button id="toggle-season-card-btn" class="shrink-0 min-h-[24px] px-2 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-[10px] text-slate-300 font-semibold">
+            收合
+          </button>
+        </div>
+        <div id="season-card-body" class="pt-1.5 space-y-1 text-[10px] sm:text-[11px] leading-snug">
+          <div class="text-slate-200">
+            直射緯度：<strong id="scard-subsolar" class="text-amber-300">北緯 23.5°（北回歸線）</strong>
+          </div>
+          <div class="grid grid-cols-2 gap-1 bg-slate-900/85 rounded-lg p-1.5 border border-slate-800">
+            <div>正午仰角：<strong id="scard-noon-alt" class="text-sky-300">90.0°</strong></div>
+            <div>晝長：<strong id="scard-daylen" class="text-emerald-300">13時27分</strong></div>
+            <div>日出：<strong id="scard-rise" class="text-emerald-300">東偏北 25.8°</strong></div>
+            <div>日落：<strong id="scard-set" class="text-rose-300">西偏北 25.8°</strong></div>
+          </div>
+          <p id="scard-reason" class="text-slate-300">
+            地軸傾斜 23.5° 使北半球傾向太陽，直射北回歸線，天球軌道整體北移。
+          </p>
+          <div class="text-[10px] text-emerald-300/85 pt-0.5">💡 提示：點擊軌道上的地球可直接切換節氣</div>
+        </div>
+      </aside>
+
+      <!-- 太空晨昏線向量說明（日出日落模式顯示） -->
+      <div id="space-callout" class="hidden sm:flex absolute left-2.5 z-10 glass-panel rounded-xl px-3 py-1.5 text-[11px] text-slate-200 items-center gap-2 pointer-events-none">
+        <span class="text-amber-300 font-bold">小人面南(帽簷)：</span>
+        <span><strong class="text-sky-400">藍 N</strong> 背北</span>
+        <span><strong class="text-emerald-400">綠 E</strong> 左東</span>
+        <span><strong class="text-rose-400">粉 W</strong> 右西</span>
+        <span><strong class="text-amber-300">金 ☀</strong> 陽光</span>
+      </div>
+    </section>
+
+    <!-- 視窗 B：地面觀測者天球視角 -->
+    <section id="ground-pane" class="sim-pane">
+      <div id="ground-canvas-host" class="w-full h-full"></div>
+
+      <!-- 地面視角浮動控制列 -->
+      <div id="ground-hud" class="absolute left-2.5 right-2.5 z-10 flex flex-wrap items-center justify-between gap-1.5 pointer-events-none">
+        <div class="pointer-events-auto inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-950/85 border border-sky-500/40 text-[11px] sm:text-xs font-bold text-sky-300 shadow">
+          <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+          <span>地面天球視角｜平行軌道呼拉圈</span>
+        </div>
+        <div class="pointer-events-auto flex items-center gap-1 flex-wrap">
+          <button data-ground-view="iso" class="ground-view-btn min-h-[32px] px-2 rounded-lg bg-sky-500/25 border border-sky-400/75 text-sky-200 text-[11px] font-semibold transition">
+            3D 立體
+          </button>
+          <button data-ground-view="east" class="ground-view-btn min-h-[32px] px-2 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-300 text-[11px] font-medium transition">
+            🧭 正東側視
+          </button>
+          <button data-ground-view="top" class="ground-view-btn min-h-[32px] px-2 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-300 text-[11px] font-medium transition">
+            📐 正上俯視
+          </button>
+          <button data-ground-view="observer" class="ground-view-btn min-h-[32px] px-2 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-300 text-[11px] font-medium transition">
+            👀 面向南方仰望
+          </button>
+        </div>
+      </div>
+
+      <!-- 即時月相觀測窗（在「🌓 日地月＋月相」模式下顯示） -->
+      <aside id="moon-viewfinder" class="hidden absolute right-2.5 z-20 glass-panel rounded-2xl p-2 sm:p-2.5 w-[224px] sm:w-[272px] pointer-events-auto transition-all">
+        <div class="flex items-center justify-between gap-1 pb-1.5 border-b border-slate-800/90">
+          <div class="flex items-center gap-1.5">
+            <span class="text-xs">🌙</span>
+            <span class="text-[11px] sm:text-xs font-bold text-sky-300">即時月相觀測窗</span>
+          </div>
+          <button id="toggle-moon-card-btn" class="min-h-[24px] px-2 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-[10px] text-slate-300 font-semibold">
+            收合
+          </button>
+        </div>
+        <div id="moon-card-body" class="pt-2 space-y-1.5">
+          <div class="flex items-center gap-2.5">
+            <div class="relative shrink-0 w-[68px] h-[68px] sm:w-[76px] sm:h-[76px] rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-center overflow-hidden">
+              <canvas id="moon-2d-canvas" width="160" height="160" class="w-full h-full"></canvas>
+            </div>
+            <div class="min-w-0 flex-1 space-y-0.5">
+              <div id="hud-phase-name" class="text-xs sm:text-sm font-bold text-amber-300 truncate">
+                上弦月（月齡 7.4 天）
+              </div>
+              <div class="text-[11px] text-slate-300">
+                亮面比例：<strong id="hud-illum-pct" class="text-sky-300">50%</strong>
+              </div>
+              <div class="text-[10px] text-amber-300/90">金色箭頭：亮面朝太陽</div>
+              <div id="hud-moon-vis" class="inline-block text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                地平線上
+              </div>
+            </div>
+          </div>
+          <div class="grid grid-cols-3 gap-1 pt-1 border-t border-slate-800/80 text-center text-[10px] sm:text-[11px]">
+            <div class="bg-slate-900/90 rounded-lg py-1 px-1">
+              <div class="text-slate-400">月出</div>
+              <div id="hud-moonrise" class="font-bold text-emerald-300">12:00</div>
+            </div>
+            <div class="bg-slate-900/90 rounded-lg py-1 px-1">
+              <div class="text-slate-400">上中天</div>
+              <div id="hud-moontransit" class="font-bold text-amber-300">18:00</div>
+            </div>
+            <div class="bg-slate-900/90 rounded-lg py-1 px-1">
+              <div class="text-slate-400">月落</div>
+              <div id="hud-moonset" class="font-bold text-rose-300">00:00</div>
+            </div>
+          </div>
+          <div class="grid grid-cols-4 gap-1 pt-1 border-t border-slate-800/80 text-[10px]">
+            <button type="button" data-moon-age="0" class="moon-preset-link min-h-[26px] rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-semibold transition">朔</button>
+            <button type="button" data-moon-age="7.38" class="moon-preset-link min-h-[26px] rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-semibold transition">上弦</button>
+            <button type="button" data-moon-age="14.77" class="moon-preset-link min-h-[26px] rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-semibold transition">望</button>
+            <button type="button" data-moon-age="22.15" class="moon-preset-link min-h-[26px] rounded-md bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-semibold transition">下弦</button>
+          </div>
+        </div>
+      </aside>
+    </section>
+  </main>
+
+  <!-- 頂部全域導覽列與天文數據摘要 -->
+  <header id="top-header" class="fixed top-0 left-0 right-0 z-30 p-2 sm:p-2.5 pointer-events-none">
+    <div class="max-w-7xl mx-auto glass-panel rounded-2xl px-3 py-2 sm:px-4 pointer-events-auto">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <!-- 標題與即時時間 -->
+        <div class="flex items-center gap-2 min-w-0">
+          <h1 class="text-xs sm:text-sm font-bold text-slate-100 truncate">3D 日地月・四季變化・日出日落</h1>
+          <span id="top-time-badge" class="shrink-0 text-[11px] sm:text-xs font-bold px-2 py-0.5 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-400/45">
+            12:00 (正午)
+          </span>
+        </div>
+
+        <!-- 三大焦點模式切換 + 視窗配置切換 -->
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <div class="flex items-center gap-1 bg-slate-900/95 p-1 rounded-xl border border-slate-800">
+            <button data-focus="solar" class="focus-btn min-h-[32px] px-2.5 rounded-lg bg-amber-500 text-slate-950 font-bold text-[11px] sm:text-xs transition">
+              ☀️ 日出日落焦點
+            </button>
+            <button data-focus="seasons" class="focus-btn min-h-[32px] px-2.5 rounded-lg text-slate-300 hover:text-white font-medium text-[11px] sm:text-xs transition">
+              🍂 四季變化
+            </button>
+            <button data-focus="lunar" class="focus-btn min-h-[32px] px-2.5 rounded-lg text-slate-300 hover:text-white font-medium text-[11px] sm:text-xs transition">
+              🌓 日地月＋月相
+            </button>
+          </div>
+
+          <div class="hidden sm:flex items-center gap-1 bg-slate-900/95 p-1 rounded-xl border border-slate-800">
+            <button data-mode="dual" class="mode-btn min-h-[32px] px-2 rounded-lg bg-sky-500 text-slate-950 font-bold text-xs transition">
+              雙視角對照
+            </button>
+            <button data-mode="space" class="mode-btn min-h-[32px] px-2 rounded-lg text-slate-300 hover:text-white font-medium text-xs transition">
+              純太空視角
+            </button>
+            <button data-mode="ground" class="mode-btn min-h-[32px] px-2 rounded-lg text-slate-300 hover:text-white font-medium text-xs transition">
+              純地面視角
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 關鍵天文數值摘要列 -->
+      <div class="mt-1.5 pt-1.5 border-t border-slate-800/90 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] sm:text-xs">
+        <div class="text-slate-300 flex flex-wrap items-center gap-x-2">
+          <span>緯度：<strong id="top-lat" class="text-sky-300">23.5°N (北回歸線)</strong></span>
+          <span class="text-slate-600">｜</span>
+          <span>節氣：<strong id="top-dec" class="text-amber-300">夏至 +23.5°</strong></span>
+          <span class="text-slate-600">｜</span>
+          <span>仰角：<strong id="top-alt" class="text-amber-300">直射頭頂 90.0°</strong></span>
+        </div>
+        <div id="top-azimuth-box" class="font-bold bg-slate-900/90 px-2.5 py-0.5 rounded-lg border border-slate-800">
+          日出：<span class="text-emerald-300">東偏北 25.8°</span>
+          <span class="mx-1.5 text-slate-500">｜</span>
+          日落：<span class="text-rose-300">西偏北 25.8°</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 底部可收合控制面板（Bottom Sheet） -->
+  <section id="bottom-sheet" class="fixed bottom-0 left-0 right-0 z-30 p-2 sm:p-2.5 pointer-events-none">
+    <div class="max-w-7xl mx-auto glass-panel rounded-2xl pointer-events-auto overflow-hidden">
+
+      <!-- 常駐觸控快捷列 -->
+      <div class="p-2 bg-slate-950/75">
+        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          <button id="btn-play" class="shrink-0 min-h-[40px] px-3 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.98] text-slate-950 font-bold text-xs flex items-center justify-center shadow transition">
+            ▶ 播放自轉
+          </button>
+
+          <button id="btn-sunrise" class="shrink-0 min-h-[40px] px-2.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/70 text-emerald-200 font-bold text-xs transition">
+            🌅 日出
+          </button>
+          <button id="btn-noon" class="shrink-0 min-h-[40px] px-2.5 rounded-xl bg-amber-500/25 hover:bg-amber-500/35 border border-amber-400/75 text-amber-200 font-bold text-xs transition">
+            ☀️ 正午
+          </button>
+          <button id="btn-sunset" class="shrink-0 min-h-[40px] px-2.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/70 text-rose-200 font-bold text-xs transition">
+            🌇 日落
+          </button>
+
+          <!-- 節氣快捷鍵 -->
+          <div id="bar-season-shortcuts" class="flex items-center gap-1.5 shrink-0">
+            <button data-orbit-deg="180" class="orbit-shortcut-btn min-h-[40px] px-2.5 rounded-xl bg-amber-500/25 border border-amber-400/75 text-amber-200 font-bold text-xs transition">夏至</button>
+            <button data-orbit-deg="90" class="orbit-shortcut-btn min-h-[40px] px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-emerald-200 font-semibold text-xs transition">春分</button>
+            <button data-orbit-deg="270" class="orbit-shortcut-btn min-h-[40px] px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-sky-200 font-semibold text-xs transition">秋分</button>
+            <button data-orbit-deg="0" class="orbit-shortcut-btn min-h-[40px] px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-cyan-200 font-semibold text-xs transition">冬至</button>
+          </div>
+
+          <!-- 桌機常駐快速時間滑桿 -->
+          <div class="hidden xl:flex items-center gap-2 px-2.5 min-w-[190px] bg-slate-900/90 border border-slate-800 rounded-xl min-h-[40px]">
+            <span class="text-[11px] text-slate-400 shrink-0">時間</span>
+            <input id="time-slider-quick" type="range" min="0" max="24" step="0.02" value="12" />
+          </div>
+
+          <!-- 手機版視角快速切換 -->
+          <button id="btn-mobile-cycle-view" class="sm:hidden shrink-0 min-h-[40px] px-2.5 rounded-xl bg-slate-900 border border-slate-700 text-sky-300 font-semibold text-xs transition">
+            視角：雙視角
+          </button>
+
+          <button id="toggle-sheet-btn" class="ml-auto shrink-0 min-h-[40px] px-3 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-[0.98] border border-slate-600 text-sky-300 font-bold text-xs flex items-center justify-center gap-1 transition">
+            <span id="sheet-toggle-icon">▲</span>
+            <span id="sheet-toggle-text">展開設定</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 可收合詳細控制抽屜 -->
+      <div id="bottom-sheet-drawer" class="max-h-0 opacity-0 px-3 sm:px-4">
+        <div class="py-3 border-t border-slate-800 grid grid-cols-1 lg:grid-cols-12 gap-3">
+
+          <!-- 左側控制滑桿區（佔 8 欄） -->
+          <div class="lg:col-span-8 space-y-2.5">
+            <!-- 自動播放類型切換 -->
+            <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-900/85 p-2 rounded-xl border border-slate-800">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-xs text-slate-400 font-medium">自動播放：</span>
+                <button data-anim="rotation" class="anim-mode-btn min-h-[34px] px-2.5 rounded-lg bg-amber-500/25 border border-amber-400/75 text-amber-200 text-xs font-bold">
+                  地球自轉（一日升落）
+                </button>
+                <button data-anim="year" class="anim-mode-btn min-h-[34px] px-2.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 text-xs font-medium">
+                  地球公轉（四季變化）
+                </button>
+                <button data-anim="orbit" class="anim-mode-btn min-h-[34px] px-2.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 text-xs font-medium">
+                  月球公轉（一月盈虧）
+                </button>
+              </div>
+              <!-- 地區緯度快捷 -->
+              <div class="flex items-center gap-1 flex-wrap">
+                <button data-lat="0" class="lat-preset-btn min-h-[30px] px-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] text-slate-200">赤道</button>
+                <button data-lat="23.5" class="lat-preset-btn min-h-[30px] px-2 rounded-lg bg-sky-500/25 border border-sky-400/75 text-[11px] text-sky-200 font-bold">北回歸線</button>
+                <button data-lat="25" class="lat-preset-btn min-h-[30px] px-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] text-slate-200">臺北</button>
+                <button data-lat="66.5" class="lat-preset-btn min-h-[30px] px-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] text-slate-200">北極圈</button>
+                <button data-lat="75" class="lat-preset-btn min-h-[30px] px-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] text-slate-200">極區 75°N</button>
+                <button data-lat="-23.5" class="lat-preset-btn min-h-[30px] px-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] text-slate-200">南回歸線</button>
+              </div>
+            </div>
+
+            <!-- 滑桿 1 & 2：地方太陽時 & 公轉日期 -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div class="bg-slate-900/80 p-2.5 rounded-xl border border-slate-800 space-y-1.5">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-slate-300 font-medium">地方太陽時（00:00–24:00）</span>
+                  <strong id="drawer-time-text" class="text-amber-300">12:00 (正午)</strong>
+                </div>
+                <input id="time-slider" type="range" min="0" max="24" step="0.02" value="12" />
+                <div class="flex justify-between text-[10px] text-slate-400">
+                  <span>00:00子夜</span>
+                  <span>06:00清晨</span>
+                  <span>12:00正午</span>
+                  <span>18:00傍晚</span>
+                </div>
+              </div>
+
+              <div class="bg-slate-900/80 p-2.5 rounded-xl border border-slate-800 space-y-1.5">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-slate-300 font-medium">公轉日期 / 節氣（0–365日）</span>
+                  <strong id="drawer-orbit-text" class="text-emerald-300">約 6/21・夏至</strong>
+                </div>
+                <input id="orbit-slider" class="season-slider" type="range" min="0" max="365" step="0.5" value="182.5" />
+                <div class="flex justify-between text-[10px] text-slate-400">
+                  <span>12/22冬至</span>
+                  <span>3/21春分</span>
+                  <span>6/21夏至</span>
+                  <span>9/23秋分</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- 滑桿 3 & 4：觀測者緯度 & 月齡 -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div class="bg-slate-900/80 p-2.5 rounded-xl border border-slate-800 space-y-1.5">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-slate-300 font-medium">觀測者緯度 (φ)</span>
+                  <strong id="drawer-lat-text" class="text-sky-300">23.5°N (北回歸線)</strong>
+                </div>
+                <input id="lat-slider" type="range" min="-85" max="85" step="0.5" value="23.5" />
+                <div class="flex justify-between text-[10px] text-slate-400">
+                  <span>85°S</span>
+                  <span>23.5°S</span>
+                  <span>0°赤道</span>
+                  <span>23.5°N</span>
+                  <span>85°N</span>
+                </div>
+              </div>
+
+              <div class="bg-slate-900/80 p-2.5 rounded-xl border border-slate-800 space-y-1.5">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-slate-300 font-medium">月齡與月相（0–29.53天）</span>
+                  <strong id="drawer-moon-text" class="text-sky-300">7.4天・上弦月</strong>
+                </div>
+                <input id="moon-slider" class="moon-slider" type="range" min="0" max="29.53" step="0.05" value="7.38" />
+                <div class="flex justify-between text-[10px] text-slate-400">
+                  <button type="button" data-moon-age="0" class="moon-preset-link hover:text-sky-300">朔（初一新月）</button>
+                  <button type="button" data-moon-age="7.38" class="moon-preset-link hover:text-sky-300">上弦（初七）</button>
+                  <button type="button" data-moon-age="14.77" class="moon-preset-link hover:text-sky-300">望（十五滿月）</button>
+                  <button type="button" data-moon-age="22.15" class="moon-preset-link hover:text-sky-300">下弦（廿二）</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 教學圖層開關 -->
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-1 text-xs">
+              <label class="inline-flex items-center gap-1.5 cursor-pointer text-amber-300 font-medium min-h-[30px]">
+                <input id="chk-sun-angle-shadow" type="checkbox" checked class="w-4 h-4 accent-amber-400 rounded" />
+                <span>顯示陽光夾角與影子</span>
+              </label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer text-emerald-300 font-medium min-h-[30px]">
+                <input id="chk-horizon-disk" type="checkbox" checked class="w-4 h-4 accent-emerald-400 rounded" />
+                <span>顯示地表方位盤</span>
+              </label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer text-sky-300 font-medium min-h-[30px]">
+                <input id="chk-zero-tilt" type="checkbox" class="w-4 h-4 accent-sky-400 rounded" />
+                <span>無傾斜 0° 對照</span>
+              </label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer text-slate-200 font-medium min-h-[30px]">
+                <input id="chk-ref-tracks" type="checkbox" checked class="w-4 h-4 accent-amber-400 rounded" />
+                <span>天球平行對照軌道</span>
+              </label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer text-cyan-300 font-medium min-h-[30px]">
+                <input id="chk-moon-tilt" type="checkbox" class="w-4 h-4 accent-cyan-400 rounded" />
+                <span>月球軌道 5.1° 傾角</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- 右側：直射判讀說明（佔 4 欄） -->
+          <div class="lg:col-span-4 bg-slate-900/85 p-3 rounded-xl border border-slate-800 flex flex-col justify-between space-y-2 text-xs leading-relaxed">
+            <div class="space-y-1.5">
+              <h2 class="font-bold text-amber-300 text-xs sm:text-sm flex items-center gap-1.5">
+                <span>🧍</span> 如何從小人辨識「直射頭頂」？
+              </h2>
+              <p class="text-slate-300">
+                太空地球與地面天球站著<strong>完全同款的珊瑚橘小人</strong>（帽簷朝<strong>正南 S</strong>、左綠袖圈朝<strong>正東 E</strong>、右粉袖圈朝<strong>正西 W</strong>）。
+              </p>
+              <p class="text-slate-300">
+                • <strong>直射頭頂</strong>（如夏至正午＋北回歸線）：陽光筆直灌入帽頂、頭頂亮起<strong class="text-amber-300">金色光環</strong>，腳底影子縮成一點。<br/>
+                • <strong>斜射</strong>：金色扇形清楚顯示<strong>天頂距</strong>，影子倒向太陽反方向（如臺灣冬至正午倒向正北 N）。
+              </p>
+              <div id="drawer-shadow-live" class="text-[11px] font-semibold text-amber-200 bg-slate-950/75 px-2.5 py-1 rounded-lg border border-slate-800">
+                目前狀態：直射頭頂 90°，幾乎無影
+              </div>
+            </div>
+            <div class="pt-1.5 border-t border-slate-800 flex items-center justify-between text-[11px] text-slate-400">
+              <span id="drawer-daylen-text">晝長 13時27分</span>
+              <span>單指 360° 旋轉・雙指縮放</span>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <script>
+    /**
+     * 3D 日地月相對運動・四季變化・日出日落雙視角模擬器
+     * -------------------------------------------------------------------------
+     * 零誤差幾何與共用 3D 觀測者小人：
+     * - 太空單地球座標系（太陽固定 +X 無限遠，平行光由 +X 射向 -X）：
+     *   * P = (sin δ, cos δ, 0), u_y = P, u_x = (cos δ, -sin δ, 0), u_z = (0, 0, 1)
+     *   * U = cosφ cosH u_x + sinφ u_y - cosφ sinH u_z
+     *   * E = -sinH u_x - cosH u_z
+     *   * N = -sinφ cosH u_x + cosφ u_y + sinφ sinH u_z
+     * - 地面天球座標系：
+     *   * x_g = S·E (東+X), y_g = S·U (天頂+Y), z_g = -S·N (南+Z / 北-Z)
+     * - 共用函式 createObserverFigure(scale)：
+     *   * 局部座標中 +Y 為頭頂天頂、+Z 為臉部與帽簷朝向（正南 S）、+X 為左手（正東 E）。
+     */
+
+    const DEG2RAD = Math.PI / 180;
+    const RAD2DEG = 180 / Math.PI;
+    const SYNODIC_MONTH = 29.53;
+    const ORBIT_R = 11.5;
+    const SEASON_EARTH_R = 1.65;
+    const EARTH_R = 2.8;
+    const MOON_R = 0.85;
+    const MOON_ORBIT_R = 8.8;
+    const SKY_R = 10.0;
+
+    function clamp(v, min, max) {
+      return Math.max(min, Math.min(max, v));
+    }
+
+    function getEffectiveTilt() {
+      return state.zeroTilt ? 0 : 23.5;
+    }
+
+    function getDecFromOrbitDeg(orbitDeg, tiltDeg) {
+      const a = orbitDeg * DEG2RAD;
+      const e = tiltDeg * DEG2RAD;
+      return Math.asin(clamp(-Math.cos(a) * Math.sin(e), -1, 1)) * RAD2DEG;
+    }
+
+    function getOrbitDateInfo(orbitDeg) {
+      const d = ((orbitDeg % 360) + 360) % 360;
+      const daysFromWinter = (d / 360) * 365;
+      const start = new Date(2026, 11, 22);
+      const cur = new Date(start.getTime() + daysFromWinter * 86400000);
+      const dateStr = `${cur.getMonth() + 1}/${cur.getDate()}`;
+
+      let name = '';
+      if (d < 15 || d >= 345) name = '冬至';
+      else if (d < 75) name = '冬→春過渡';
+      else if (d < 105) name = '春分';
+      else if (d < 165) name = '春→夏過渡';
+      else if (d < 195) name = '夏至';
+      else if (d < 255) name = '夏→秋過渡';
+      else if (d < 285) name = '秋分';
+      else name = '秋→冬過渡';
+
+      return { dateStr, name, deg: d };
+    }
+
+    function computeSolarKinematics(latDeg, decDeg) {
+      const lat = latDeg * DEG2RAD;
+      const dec = decDeg * DEG2RAD;
+      const noonAlt = 90 - Math.abs(latDeg - decDeg);
+
+      let cosH0;
+      if (Math.abs(latDeg) >= 89.99) {
+        cosH0 = Math.abs(decDeg) < 0.05 ? 0 : (latDeg * decDeg > 0 ? -2 : 2);
+      } else {
+        cosH0 = -Math.tan(lat) * Math.tan(dec);
+      }
+
+      if (cosH0 < -1) {
+        return { status: 'polar_day', H0: Math.PI, sunriseHour: 0, sunsetHour: 24, dayLen: 24, noonAlt, s_N0: 0, s_E0: 0, offsetDeg: 0 };
+      }
+      if (cosH0 > 1) {
+        return { status: 'polar_night', H0: 0, sunriseHour: null, sunsetHour: null, dayLen: 0, noonAlt, s_N0: 0, s_E0: 0, offsetDeg: 0 };
+      }
+
+      const H0 = Math.acos(clamp(cosH0, -1, 1));
+      const halfDayHours = (H0 * RAD2DEG) / 15.0;
+      const cosLat = Math.max(1e-5, Math.cos(lat));
+      const s_N0 = clamp(Math.sin(dec) / cosLat, -1, 1);
+      const s_E0 = Math.sqrt(Math.max(0, 1 - s_N0 * s_N0));
+      const offsetDeg = Math.asin(s_N0) * RAD2DEG;
+
+      return {
+        status: 'normal',
+        H0,
+        sunriseHour: 12.0 - halfDayHours,
+        sunsetHour: 12.0 + halfDayHours,
+        dayLen: halfDayHours * 2,
+        noonAlt,
+        s_N0,
+        s_E0,
+        offsetDeg
+      };
+    }
+
+    const state = {
+      focusLayer: 'solar',        // 預設啟動「☀️ 日出日落焦點」
+      viewMode: 'dual',           // 'dual' | 'space' | 'ground'
+      lat: 23.5,                  // 預設北回歸線 23.5°N
+      orbitDeg: 180,              // 預設夏至 (α=180°, 6/21)
+      dec: 23.5,
+      zeroTilt: false,
+      showSeasonLabels: true,
+      showSunAngleShadow: true,   // 顯示陽光夾角與影子
+      showHorizonDisk: true,      // 顯示地表方位盤
+      hour: 12.0,                 // 預設正午 12:00（直接展示直射頭頂與無影）
+      moonAge: 7.38,
+      isPlaying: false,
+      animMode: 'rotation',       // 'rotation' | 'year' | 'orbit'
+      seasonPreset: 'textbook',
+      spacePreset: 'terminator',
+      groundPreset: 'iso',
+      isDrawerOpen: false,
+      isSeasonCardOpen: true,
+      isMoonCardOpen: true,
+      showRefTracks: true,
+      useMoonInclination: false
+    };
+
+    // =========================================================================
+    // 共用 3D 觀測者小人建構函式（太空地球與地面天球完全同款造型）
+    // 局部座標：+Y = 頭頂天頂，+Z = 臉部/帽簷（正南 S），+X = 左手（正東 E）
+    // 總高度約 1.0 * scale
+    // =========================================================================
+    function createObserverFigure(scale = 1.0) {
+      const root = new THREE.Group();
+      const fig = new THREE.Group();
+      fig.scale.setScalar(scale);
+
+      // 腳底橙黃色基準圓點
+      const baseGeo = new THREE.CylinderGeometry(0.19, 0.21, 0.035, 20);
+      const baseMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+      const base = new THREE.Mesh(baseGeo, baseMat);
+      base.position.y = 0.0175;
+      fig.add(base);
+
+      // 白色鞋子
+      const shoeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45, metalness: 0.05 });
+      const shoeGeo = new THREE.BoxGeometry(0.09, 0.06, 0.14);
+      const lShoe = new THREE.Mesh(shoeGeo, shoeMat);
+      lShoe.position.set(0.075, 0.055, 0.03);
+      const rShoe = new THREE.Mesh(shoeGeo, shoeMat);
+      rShoe.position.set(-0.075, 0.055, 0.03);
+      fig.add(lShoe, rShoe);
+
+      // 深藍雙腿
+      const pantsMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.65, metalness: 0.05 });
+      const legGeo = new THREE.CylinderGeometry(0.048, 0.042, 0.26, 12);
+      const lLeg = new THREE.Mesh(legGeo, pantsMat);
+      lLeg.position.set(0.072, 0.21, 0);
+      const rLeg = new THREE.Mesh(legGeo, pantsMat);
+      rLeg.position.set(-0.072, 0.21, 0);
+      fig.add(lLeg, rLeg);
+
+      // 珊瑚橘上衣軀幹（錐台，高對比清晰顯眼）
+      const shirtMat = new THREE.MeshStandardMaterial({
+        color: 0xff6b35,
+        emissive: 0x7c2d12,
+        emissiveIntensity: 0.25,
+        roughness: 0.45,
+        metalness: 0.05
+      });
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.15, 0.34, 16), shirtMat);
+      torso.position.y = 0.50;
+      fig.add(torso);
+
+      // 胸前暖白色領口識別條
+      const collar = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.085, 0.095, 0.05, 16),
+        new THREE.MeshBasicMaterial({ color: 0xfff7ed })
+      );
+      collar.position.y = 0.66;
+      fig.add(collar);
+
+      // 雙臂微張（左手綠袖圈對應正東 E，右手粉紅袖圈對應正西 W）
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xfed7aa, roughness: 0.55, metalness: 0.02 });
+      const armGeo = new THREE.CylinderGeometry(0.036, 0.032, 0.26, 10);
+
+      // 左臂（+X 正東方向）
+      const lArmGrp = new THREE.Group();
+      lArmGrp.position.set(0.135, 0.60, 0);
+      lArmGrp.rotation.z = 0.48;
+      const lArm = new THREE.Mesh(armGeo, shirtMat);
+      lArm.position.y = -0.10;
+      const lCuff = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.044, 0.05, 12), new THREE.MeshBasicMaterial({ color: 0x34d399 }));
+      lCuff.position.y = -0.20;
+      const lHand = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 10), skinMat);
+      lHand.position.y = -0.25;
+      lArmGrp.add(lArm, lCuff, lHand);
+      fig.add(lArmGrp);
+
+      // 右臂（-X 正西方向）
+      const rArmGrp = new THREE.Group();
+      rArmGrp.position.set(-0.135, 0.60, 0);
+      rArmGrp.rotation.z = -0.48;
+      const rArm = new THREE.Mesh(armGeo, shirtMat);
+      rArm.position.y = -0.10;
+      const rCuff = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.044, 0.05, 12), new THREE.MeshBasicMaterial({ color: 0xfb7185 }));
+      rCuff.position.y = -0.20;
+      const rHand = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 10), skinMat);
+      rHand.position.y = -0.25;
+      rArmGrp.add(rArm, rCuff, rHand);
+      fig.add(rArmGrp);
+
+      // 圓球頭部
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.145, 22, 18), skinMat);
+      head.position.y = 0.80;
+      fig.add(head);
+
+      // 眼睛（朝向 +Z 正南 S）
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+      const lEye = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 8), eyeMat);
+      lEye.position.set(0.048, 0.805, 0.132);
+      const rEye = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 8), eyeMat);
+      rEye.position.set(-0.048, 0.805, 0.132);
+      fig.add(lEye, rEye);
+
+      // 亮琥珀色鴨舌帽（帽簷指向 +Z 正南 S，背面有藍色小色塊對應正北 N）
+      const capMat = new THREE.MeshStandardMaterial({
+        color: 0xf59e0b,
+        emissive: 0x92400e,
+        emissiveIntensity: 0.25,
+        roughness: 0.35
+      });
+      const capDome = new THREE.Mesh(
+        new THREE.SphereGeometry(0.155, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.56),
+        capMat
+      );
+      capDome.position.y = 0.815;
+      fig.add(capDome);
+
+      const capBrim = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.026, 0.14), capMat);
+      capBrim.position.set(0, 0.835, 0.165);
+      capBrim.rotation.x = 0.08;
+      fig.add(capBrim);
+
+      const backBadge = new THREE.Mesh(
+        new THREE.BoxGeometry(0.09, 0.055, 0.03),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+      );
+      backBadge.position.set(0, 0.84, -0.145);
+      fig.add(backBadge);
+
+      root.add(fig);
+      return root;
+    }
+
+    // 建立直射頭頂時頭頂的脈衝光環
+    function createDirectSunHalo(radius = 0.25) {
+      const geo = new THREE.RingGeometry(radius * 0.72, radius, 40);
+      geo.rotateX(-Math.PI / 2);
+      return new THREE.Mesh(
+        geo,
+        new THREE.MeshBasicMaterial({
+          color: 0xfef08a,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: 0.92,
+          depthTest: false
+        })
+      );
+    }
+
+    // 建立 3D 扇形（連接天頂向量 U 與陽光來向 S）
+    function createZenithSunSector(origin, uDir, sDir, radius, hexColor, opacity = 0.36) {
+      const u = uDir.clone().normalize();
+      const s = sDir.clone().normalize();
+      const angle = u.angleTo(s);
+      if (angle < 0.015) return null;
+
+      let axis = new THREE.Vector3().crossVectors(u, s);
+      if (axis.lengthSq() < 1e-6) axis = new THREE.Vector3(0, 0, 1);
+      axis.normalize();
+
+      const steps = 20;
+      const verts = [];
+      const arcPts = [];
+      for (let i = 0; i < steps; i++) {
+        const a1 = (i / steps) * angle;
+        const a2 = ((i + 1) / steps) * angle;
+        const v1 = u.clone().applyAxisAngle(axis, a1).multiplyScalar(radius).add(origin);
+        const v2 = u.clone().applyAxisAngle(axis, a2).multiplyScalar(radius).add(origin);
+        verts.push(origin.x, origin.y, origin.z, v1.x, v1.y, v1.z, v2.x, v2.y, v2.z);
+        if (i === 0) arcPts.push(v1);
+        arcPts.push(v2);
+      }
+      const grp = new THREE.Group();
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+      grp.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: hexColor, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false })));
+      grp.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(arcPts), new THREE.LineBasicMaterial({ color: 0xfde047 })));
+      return grp;
+    }
+
+    // =========================================================================
+    // 通用繪圖工具
+    // =========================================================================
+    function drawRoundRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    }
+
+    function createTextSprite(text, options = {}) {
+      const {
+        fontSize = 30,
+        color = '#ffffff',
+        bgColor = 'rgba(8, 13, 28, 0.88)',
+        borderColor = 'rgba(148, 163, 184, 0.45)',
+        scale = 1.85,
+        renderOrder = 20
+      } = options;
+
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      ctx.font = `bold ${fontSize}px system-ui, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif`;
+      const metrics = ctx.measureText(text);
+      const padX = 18;
+      const padY = 10;
+      canvas.width = Math.ceil(metrics.width + padX * 2);
+      canvas.height = Math.ceil(fontSize + padY * 2);
+
+      ctx.fillStyle = bgColor;
+      drawRoundRect(ctx, 2, 2, canvas.width - 4, canvas.height - 4, 11);
+      ctx.fill();
+
+      if (borderColor) {
+        ctx.strokeStyle = borderColor;
+        ctx.lineWidth = 3;
+        drawRoundRect(ctx, 2, 2, canvas.width - 4, canvas.height - 4, 11);
+        ctx.stroke();
+      }
+
+      ctx.font = `bold ${fontSize}px system-ui, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif`;
+      ctx.fillStyle = color;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 1);
+
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.minFilter = THREE.LinearFilter;
+      const mat = new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false });
+      const sprite = new THREE.Sprite(mat);
+      const aspect = canvas.width / canvas.height;
+      sprite.scale.set(scale * aspect * 0.52, scale * 0.52, 1);
+      sprite.renderOrder = renderOrder;
+      return sprite;
+    }
+
+    function createSolidArrow(origin, dir, length, hexColor, shaftRadius = 0.045, headLength = 0.3, headRadius = 0.13) {
+      const group = new THREE.Group();
+      const unitDir = dir.clone().normalize();
+      const safeShaftLen = Math.max(0.04, length - headLength);
+      const mat = new THREE.MeshBasicMaterial({ color: hexColor });
+
+      const shaft = new THREE.Mesh(
+        new THREE.CylinderGeometry(shaftRadius, shaftRadius, safeShaftLen, 12),
+        mat
+      );
+      shaft.position.y = safeShaftLen * 0.5;
+      group.add(shaft);
+
+      const head = new THREE.Mesh(
+        new THREE.ConeGeometry(headRadius, headLength, 14),
+        mat
+      );
+      head.position.y = safeShaftLen + headLength * 0.5;
+      group.add(head);
+
+      group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), unitDir);
+      group.position.copy(origin);
+      return group;
+    }
+
+    function clearGroup(group) {
+      while (group.children.length > 0) {
+        const obj = group.children[0];
+        if (obj.children && obj.children.length > 0) clearGroup(obj);
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material) {
+          if (obj.material.map) obj.material.map.dispose();
+          obj.material.dispose();
+        }
+        group.remove(obj);
+      }
+    }
+
+    function createOrbitController(domElement, initialState) {
+      const ctrl = {
+        theta: initialState.theta,
+        phi: initialState.phi,
+        radius: initialState.radius,
+        minRadius: initialState.minRadius || 4.0,
+        maxRadius: initialState.maxRadius || 68,
+        targetTheta: initialState.theta,
+        targetPhi: initialState.phi,
+        targetRadius: initialState.radius,
+        lookAtPos: initialState.lookAt.clone(),
+        targetLookAt: initialState.lookAt.clone(),
+        activePointers: new Map(),
+        prevPinchDist: 0,
+        prevSinglePos: { x: 0, y: 0 },
+        isDragging: false,
+        downPos: { x: 0, y: 0 },
+        onTap: null,
+        updateCamera(camera) {
+          let diffTheta = this.targetTheta - this.theta;
+          while (diffTheta > Math.PI) diffTheta -= Math.PI * 2;
+          while (diffTheta < -Math.PI) diffTheta += Math.PI * 2;
+          this.theta += diffTheta * 0.16;
+
+          this.phi += (this.targetPhi - this.phi) * 0.16;
+          this.radius += (this.targetRadius - this.radius) * 0.16;
+          this.lookAtPos.lerp(this.targetLookAt, 0.16);
+
+          const sinPhi = Math.sin(this.phi);
+          camera.position.set(
+            this.lookAtPos.x + this.radius * sinPhi * Math.sin(this.theta),
+            this.lookAtPos.y + this.radius * Math.cos(this.phi),
+            this.lookAtPos.z + this.radius * sinPhi * Math.cos(this.theta)
+          );
+          camera.lookAt(this.lookAtPos);
+        }
+      };
+
+      domElement.addEventListener('pointerdown', e => {
+        domElement.setPointerCapture(e.pointerId);
+        ctrl.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (ctrl.activePointers.size === 1) {
+          ctrl.prevSinglePos = { x: e.clientX, y: e.clientY };
+          ctrl.downPos = { x: e.clientX, y: e.clientY };
+          ctrl.isDragging = false;
+        } else if (ctrl.activePointers.size === 2) {
+          const pts = Array.from(ctrl.activePointers.values());
+          ctrl.prevPinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        }
+      });
+
+      domElement.addEventListener('pointermove', e => {
+        if (!ctrl.activePointers.has(e.pointerId)) return;
+        ctrl.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (ctrl.activePointers.size === 1) {
+          const dx = e.clientX - ctrl.prevSinglePos.x;
+          const dy = e.clientY - ctrl.prevSinglePos.y;
+          if (Math.hypot(e.clientX - ctrl.downPos.x, e.clientY - ctrl.downPos.y) > 6) {
+            ctrl.isDragging = true;
+          }
+          ctrl.prevSinglePos = { x: e.clientX, y: e.clientY };
+          ctrl.targetTheta -= dx * 0.009;
+          ctrl.targetPhi = clamp(ctrl.targetPhi - dy * 0.009, 0.04, Math.PI - 0.04);
+        } else if (ctrl.activePointers.size === 2) {
+          ctrl.isDragging = true;
+          const pts = Array.from(ctrl.activePointers.values());
+          const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          if (ctrl.prevPinchDist > 0) {
+            ctrl.targetRadius = clamp(ctrl.targetRadius + (ctrl.prevPinchDist - dist) * 0.055, ctrl.minRadius, ctrl.maxRadius);
+          }
+          ctrl.prevPinchDist = dist;
+        }
+      });
+
+      const endPointer = e => {
+        if (ctrl.activePointers.size === 1 && !ctrl.isDragging && ctrl.onTap) {
+          ctrl.onTap(e.clientX, e.clientY);
+        }
+        ctrl.activePointers.delete(e.pointerId);
+        if (domElement.hasPointerCapture(e.pointerId)) {
+          domElement.releasePointerCapture(e.pointerId);
+        }
+        if (ctrl.activePointers.size === 1) {
+          const rem = Array.from(ctrl.activePointers.values())[0];
+          ctrl.prevSinglePos = { x: rem.x, y: rem.y };
+        } else {
+          ctrl.prevPinchDist = 0;
+        }
+      };
+
+      domElement.addEventListener('pointerup', endPointer);
+      domElement.addEventListener('pointercancel', endPointer);
+      domElement.addEventListener('wheel', e => {
+        e.preventDefault();
+        ctrl.targetRadius = clamp(ctrl.targetRadius + e.deltaY * 0.02, ctrl.minRadius, ctrl.maxRadius);
+      }, { passive: false });
+
+      return ctrl;
+    }
+
+    // =========================================================================
+    // 程序化紋理：地球（海洋深藍＋大陸翠綠＋臺灣輪廓＋紅色赤道/回歸線）與月球
+    // =========================================================================
+    function createEarthTexture(includeRedLines = true) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 1024;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+
+      const oceanGrad = ctx.createLinearGradient(0, 0, 0, 512);
+      oceanGrad.addColorStop(0, '#0c4a6e');
+      oceanGrad.addColorStop(0.5, '#0284c7');
+      oceanGrad.addColorStop(1, '#0c4a6e');
+      ctx.fillStyle = oceanGrad;
+      ctx.fillRect(0, 0, 1024, 512);
+
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(0, 0, 1024, 18);
+      ctx.fillRect(0, 494, 1024, 18);
+
+      const toXY = (lon, lat) => [((lon + 180) / 360) * 1024, ((90 - lat) / 180) * 512];
+      const drawContinent = (coords, color = '#4ade80') => {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        coords.forEach(([lon, lat], idx) => {
+          const [x, y] = toXY(lon, lat);
+          if (idx === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.closePath();
+        ctx.fill();
+      };
+
+      drawContinent([
+        [12, 37], [32, 33], [48, 16], [62, 23], [77, 9], [92, 22],
+        [106, 13], [119, 23], [121, 31], [133, 35], [140, 48], [168, 64],
+        [128, 70], [72, 70], [28, 66], [4, 52], [-6, 42]
+      ], '#4ade80');
+      // 臺灣輪廓（精準繪製於東經 120°–122°、北緯 21.9°–25.3°）
+      drawContinent([[120.1, 22.0], [121.6, 22.2], [122.0, 25.1], [121.3, 25.3], [120.2, 23.6]], '#facc15');
+      drawContinent([[-15, 15], [-4, 34], [31, 30], [41, 11], [49, 10], [36, -15], [19, -33], [12, -17], [8, 4], [-7, 6]], '#22c55e');
+      drawContinent([[114, -22], [130, -12], [145, -15], [152, -28], [146, -38], [116, -34]], '#4ade80');
+      drawContinent([[-165, 65], [-135, 58], [-122, 36], [-105, 20], [-82, 9], [-78, 25], [-65, 45], [-55, 52], [-80, 70], [-130, 72]], '#22c55e');
+      drawContinent([[-80, 10], [-60, 5], [-36, -7], [-42, -23], [-55, -35], [-68, -54], [-75, -45], [-81, -5]], '#4ade80');
+
+      ctx.strokeStyle = 'rgba(226, 232, 240, 0.2)';
+      ctx.lineWidth = 1;
+      for (let lon = -150; lon <= 180; lon += 30) {
+        const [gx] = toXY(lon, 0);
+        ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, 512); ctx.stroke();
+      }
+
+      if (includeRedLines) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(226, 232, 240, 0.72)';
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([12, 10]);
+        [66.5, -66.5].forEach(lat => {
+          const [, py] = toXY(0, lat);
+          ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(1024, py); ctx.stroke();
+        });
+        ctx.restore();
+
+        ctx.save();
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 3.5;
+        ctx.setLineDash([14, 10]);
+        [23.5, -23.5].forEach(lat => {
+          const [, py] = toXY(0, lat);
+          ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(1024, py); ctx.stroke();
+        });
+        ctx.restore();
+
+        const [, eqY] = toXY(0, 0);
+        ctx.strokeStyle = '#dc2626';
+        ctx.lineWidth = 4.6;
+        ctx.beginPath(); ctx.moveTo(0, eqY); ctx.lineTo(1024, eqY); ctx.stroke();
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    function createMoonTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#cbd5e1';
+      ctx.fillRect(0, 0, 512, 256);
+      ctx.fillStyle = 'rgba(71, 85, 105, 0.55)';
+      [[210, 95, 48, 36], [265, 88, 34, 28], [295, 110, 28, 24], [185, 130, 38, 42], [245, 135, 32, 26]].forEach(([x, y, rx, ry]) => {
+        ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0.2, 0, Math.PI * 2); ctx.fill();
+      });
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.needsUpdate = true;
+      return tex;
+    }
+
+    function createDayNightEarthMaterial(texture, sunDirVec = new THREE.Vector3(1, 0, 0), brightBoost = 1.0) {
+      return new THREE.ShaderMaterial({
+        uniforms: {
+          uMap: { value: texture },
+          uSunDir: { value: sunDirVec.clone().normalize() },
+          uBoost: { value: brightBoost }
+        },
+        vertexShader: `
+          varying vec2 vUv;
+          varying vec3 vWorldNormal;
+          void main() {
+            vUv = uv;
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vWorldNormal = normalize(mat3(modelMatrix) * normal);
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: `
+          uniform sampler2D uMap;
+          uniform vec3 uSunDir;
+          uniform float uBoost;
+          varying vec2 vUv;
+          varying vec3 vWorldNormal;
+          void main() {
+            vec3 base = texture2D(uMap, vUv).rgb;
+            float ndl = dot(normalize(vWorldNormal), normalize(uSunDir));
+            float lit = smoothstep(-0.06, 0.12, ndl);
+            float shade = mix(0.24, 1.08, lit) * uBoost;
+            gl_FragColor = vec4(base * shade, 1.0);
+          }
+        `
+      });
+    }
+
+    // =========================================================================
+    // 視窗 A：太空場景（預設開啟「晨昏線/正午特寫」，側面直觀檢視小人頭頂直射）
+    // =========================================================================
+    let spaceScene, spaceCamera, spaceRenderer, spaceCamCtrl;
+    let seasonsRootGroup, seasonsDynamicGroup, seasonsLabelsGroup;
+    let seasonsStaticEarthMeshes = [], staticEarthTiltGroups = [];
+    let seasonEarthTex, sharedEarthTex;
+
+    let closeRootGroup, earthTiltGroup, earthSpinGroup, observerLocalGroup;
+    let spaceDirectHaloMesh = null;
+    let spaceLunarSystemGroup, moonOrbitGroup, moonBodyGroup;
+
+    const raycaster = new THREE.Raycaster();
+    const pointerNDC = new THREE.Vector2();
+
+    function getOrbitPos(orbitDeg) {
+      const a = orbitDeg * DEG2RAD;
+      return new THREE.Vector3(Math.cos(a) * ORBIT_R, 0, -Math.sin(a) * ORBIT_R);
+    }
+
+    function initSpaceScene() {
+      const host = document.getElementById('space-canvas-host');
+      spaceScene = new THREE.Scene();
+      spaceScene.background = new THREE.Color(0x03060f);
+
+      spaceCamera = new THREE.PerspectiveCamera(42, host.clientWidth / Math.max(1, host.clientHeight), 0.1, 450);
+      spaceRenderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      spaceRenderer.setSize(host.clientWidth, host.clientHeight);
+      spaceRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      host.appendChild(spaceRenderer.domElement);
+
+      // 預設鏡頭：側面特寫正午小人頭頂受光角度
+      spaceCamCtrl = createOrbitController(spaceRenderer.domElement, {
+        theta: 0.42,
+        phi: 1.32,
+        radius: 10.6,
+        minRadius: 4.5,
+        maxRadius: 68,
+        lookAt: new THREE.Vector3(1.15, 0.2, 0)
+      });
+
+      spaceCamCtrl.onTap = (clientX, clientY) => {
+        if (state.focusLayer !== 'seasons') return;
+        const rect = spaceRenderer.domElement.getBoundingClientRect();
+        pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+        pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointerNDC, spaceCamera);
+        const hits = raycaster.intersectObjects(seasonsStaticEarthMeshes, false);
+        if (hits.length > 0 && hits[0].object.userData.orbitDeg !== undefined) {
+          jumpToOrbitDeg(hits[0].object.userData.orbitDeg);
+        }
+      };
+
+      spaceScene.add(new THREE.AmbientLight(0x475569, 0.65));
+      const dirLight = new THREE.DirectionalLight(0xfffbeb, 2.2);
+      dirLight.position.set(50, 0, 0);
+      spaceScene.add(dirLight);
+
+      const starGeo = new THREE.BufferGeometry();
+      const sPos = new Float32Array(1000 * 3);
+      for (let i = 0; i < 1000; i++) {
+        const r = 100 + Math.random() * 100;
+        const t = Math.random() * Math.PI * 2;
+        const p = Math.acos(2 * Math.random() - 1);
+        sPos[i * 3] = r * Math.sin(p) * Math.cos(t);
+        sPos[i * 3 + 1] = r * Math.cos(p);
+        sPos[i * 3 + 2] = r * Math.sin(p) * Math.sin(t);
+      }
+      starGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3));
+      spaceScene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xcbd5e1, size: 0.3, transparent: true, opacity: 0.6 })));
+
+      seasonEarthTex = createEarthTexture(true);
+      sharedEarthTex = createEarthTexture(true);
+
+      initSeasonsSubScene();
+      initCloseSpaceSubScene();
+    }
+
+    function initSeasonsSubScene() {
+      seasonsRootGroup = new THREE.Group();
+      seasonsDynamicGroup = new THREE.Group();
+      seasonsLabelsGroup = new THREE.Group();
+      seasonsRootGroup.add(seasonsDynamicGroup, seasonsLabelsGroup);
+      spaceScene.add(seasonsRootGroup);
+
+      seasonsRootGroup.add(
+        new THREE.Mesh(new THREE.SphereGeometry(2.15, 36, 36), new THREE.MeshBasicMaterial({ color: 0xfde047 })),
+        new THREE.Mesh(new THREE.SphereGeometry(2.9, 32, 32), new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.32 }))
+      );
+      const sunLabel = createTextSprite('太陽', { fontSize: 32, color: '#fef08a', borderColor: 'rgba(250,204,21,0.85)', scale: 2.3 });
+      sunLabel.position.set(0, 3.25, 0);
+      seasonsLabelsGroup.add(sunLabel);
+
+      const orbPts = [];
+      for (let i = 0; i <= 160; i++) {
+        const a = (i / 160) * Math.PI * 2;
+        orbPts.push(new THREE.Vector3(Math.cos(a) * ORBIT_R, 0, -Math.sin(a) * ORBIT_R));
+      }
+      seasonsRootGroup.add(new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(orbPts),
+        new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.72 })
+      ));
+
+      [45, 135, 225, 315].forEach(deg => {
+        const a = deg * DEG2RAD;
+        const pos = new THREE.Vector3(Math.cos(a) * ORBIT_R, 0, -Math.sin(a) * ORBIT_R);
+        const tangent = new THREE.Vector3(-Math.sin(a), 0, -Math.cos(a)).normalize();
+        seasonsRootGroup.add(createSolidArrow(pos.clone().addScaledVector(tangent, -1.0), tangent, 2.0, 0x7dd3fc, 0.09, 0.65, 0.3));
+      });
+
+      [90, 180, 270, 0].forEach(deg => {
+        const dir = getOrbitPos(deg).clone().normalize();
+        seasonsRootGroup.add(createSolidArrow(dir.clone().multiplyScalar(2.6), dir, ORBIT_R - 4.7, 0xfde047, 0.055, 0.5, 0.2));
+      });
+
+      buildStaticSolsticeEarths();
+    }
+
+    function buildStaticSolsticeEarths() {
+      staticEarthTiltGroups.forEach(item => seasonsRootGroup.remove(item.holder));
+      staticEarthTiltGroups = [];
+      seasonsStaticEarthMeshes = [];
+      const eps = getEffectiveTilt() * DEG2RAD;
+      [
+        { deg: 90, title: '春分 3/21', color: '#4ade80' },
+        { deg: 180, title: '夏至 6/21', color: '#fbbf24' },
+        { deg: 270, title: '秋分 9/23', color: '#94a3b8' },
+        { deg: 0, title: '冬至 12/22', color: '#38bdf8' }
+      ].forEach(node => {
+        const holder = new THREE.Group();
+        holder.position.copy(getOrbitPos(node.deg));
+        const revAxis = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, -SEASON_EARTH_R * 1.45, 0), new THREE.Vector3(0, SEASON_EARTH_R * 1.65, 0)]),
+          new THREE.LineDashedMaterial({ color: 0x94a3b8, dashSize: 0.2, gapSize: 0.16, transparent: true, opacity: 0.6 })
+        );
+        revAxis.computeLineDistances();
+        holder.add(revAxis);
+
+        const tiltGrp = new THREE.Group();
+        tiltGrp.rotation.set(0, 0, -eps);
+        holder.add(tiltGrp);
+        tiltGrp.add(new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, SEASON_EARTH_R * 2.9, 12), new THREE.MeshBasicMaterial({ color: 0xe2e8f0 })));
+
+        const nodePos = getOrbitPos(node.deg);
+        const nodeSunDir = nodePos.clone().negate().normalize();
+        const earthMesh = new THREE.Mesh(
+          new THREE.SphereGeometry(SEASON_EARTH_R, 42, 32),
+          createDayNightEarthMaterial(seasonEarthTex, nodeSunDir, 0.86)
+        );
+        earthMesh.userData.orbitDeg = node.deg;
+        earthMesh.rotation.y = -121 * DEG2RAD;
+        tiltGrp.add(earthMesh);
+        seasonsStaticEarthMeshes.push(earthMesh);
+
+        const lbl = createTextSprite(node.title, { fontSize: 28, color: node.color, borderColor: 'rgba(148,163,184,0.65)', scale: 2.05 });
+        lbl.position.set(0, SEASON_EARTH_R + 1.45, 0);
+        holder.add(lbl);
+
+        seasonsRootGroup.add(holder);
+        staticEarthTiltGroups.push({ deg: node.deg, holder, tiltGrp, earthMesh, lbl });
+      });
+    }
+
+    function updateSeasonsScene() {
+      const showSeasons = state.focusLayer === 'seasons';
+      seasonsRootGroup.visible = showSeasons;
+      seasonsLabelsGroup.visible = state.showSeasonLabels;
+      if (!showSeasons) return;
+
+      const epsRad = getEffectiveTilt() * DEG2RAD;
+      staticEarthTiltGroups.forEach(item => {
+        item.tiltGrp.rotation.set(0, 0, -epsRad);
+        item.lbl.visible = state.showSeasonLabels;
+        const angDiff = Math.abs(((state.orbitDeg - item.deg + 540) % 360) - 180);
+        // 當動態地球與四節氣靜態地球重疊時隱藏靜態球體，避免雙重軸線與畫面閃爍
+        item.tiltGrp.visible = angDiff > 10;
+      });
+      clearGroup(seasonsDynamicGroup);
+
+      const activePos = getOrbitPos(state.orbitDeg);
+      const dirToSun = activePos.clone().negate().normalize();
+      const activeHolder = new THREE.Group();
+      activeHolder.position.copy(activePos);
+
+      const ringGeo = new THREE.RingGeometry(SEASON_EARTH_R * 1.18, SEASON_EARTH_R * 1.32, 48);
+      ringGeo.rotateX(-Math.PI / 2);
+      activeHolder.add(new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xfbbf24, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })));
+
+      const activeTilt = new THREE.Group();
+      activeTilt.rotation.set(0, 0, -epsRad);
+      activeHolder.add(activeTilt);
+      activeTilt.add(new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, SEASON_EARTH_R * 3.1, 14), new THREE.MeshBasicMaterial({ color: 0x38bdf8 })));
+
+      const activeMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(SEASON_EARTH_R * 1.04, 48, 36),
+        createDayNightEarthMaterial(seasonEarthTex, dirToSun, 1.12)
+      );
+      activeMesh.rotation.y = -121 * DEG2RAD + (state.hour - 12) * 15 * DEG2RAD;
+      activeTilt.add(activeMesh);
+
+      const subsolarWorld = dirToSun.clone().multiplyScalar(SEASON_EARTH_R * 1.06);
+      const dot = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 16), new THREE.MeshBasicMaterial({ color: 0xff6b35 }));
+      dot.position.copy(subsolarWorld);
+      activeHolder.add(dot);
+
+      if (state.showSeasonLabels) {
+        const subLbl = createTextSprite('直射點', { fontSize: 22, color: '#fde047', borderColor: 'rgba(251,146,60,0.85)', scale: 1.5 });
+        subLbl.position.copy(subsolarWorld).add(new THREE.Vector3(0, 0.65, 0));
+        activeHolder.add(subLbl);
+      }
+      seasonsDynamicGroup.add(activeHolder);
+
+      const rayDir = activePos.clone().normalize();
+      seasonsDynamicGroup.add(createSolidArrow(rayDir.clone().multiplyScalar(2.35), rayDir, ORBIT_R - 2.35 - SEASON_EARTH_R * 1.08, 0xffa500, 0.1, 0.7, 0.3));
+    }
+
+    // -------------------------------------------------------------------------
+    // 單地球太空特寫與「日地月＋月相」子場景
+    // -------------------------------------------------------------------------
+    function initCloseSpaceSubScene() {
+      closeRootGroup = new THREE.Group();
+      spaceScene.add(closeRootGroup);
+
+      // 平行太陽光束 (+X 射向 -X)
+      [-2.8, -1.4, 0, 1.4, 2.8].forEach(ry => {
+        closeRootGroup.add(createSolidArrow(new THREE.Vector3(9.4, ry, 0), new THREE.Vector3(-1, 0, 0), 3.2, 0xfbbf24, 0.036, 0.32, 0.13));
+      });
+      const sunLbl = createTextSprite('☀ 平行太陽光 (+X)', { fontSize: 28, color: '#fde047', borderColor: 'rgba(250,204,21,0.75)', scale: 1.85 });
+      sunLbl.position.set(7.6, 3.65, 0);
+      closeRootGroup.add(sunLbl);
+
+      // 黃色晨昏線細環
+      const termPts = [];
+      for (let i = 0; i <= 128; i++) {
+        const a = (i / 128) * Math.PI * 2;
+        termPts.push(new THREE.Vector3(0, Math.cos(a) * (EARTH_R + 0.035), Math.sin(a) * (EARTH_R + 0.035)));
+      }
+      closeRootGroup.add(new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(termPts),
+        new THREE.LineBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.92 })
+      ));
+
+      earthTiltGroup = new THREE.Group();
+      closeRootGroup.add(earthTiltGroup);
+
+      earthTiltGroup.add(new THREE.Mesh(
+        new THREE.CylinderGeometry(0.045, 0.045, EARTH_R * 2.65, 14),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+      ));
+      const npLbl = createTextSprite('北極 (N)', { fontSize: 28, color: '#7dd3fc', borderColor: 'rgba(56,189,248,0.8)', scale: 1.6 });
+      npLbl.position.set(0, EARTH_R * 1.48, 0);
+      earthTiltGroup.add(npLbl);
+
+      earthSpinGroup = new THREE.Group();
+      earthTiltGroup.add(earthSpinGroup);
+
+      const earthMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(EARTH_R, 64, 48),
+        createDayNightEarthMaterial(sharedEarthTex, new THREE.Vector3(1, 0, 0), 1.05)
+      );
+      // 將東經 121°（臺灣）對齊至正午 +X 子午線
+      earthMesh.rotation.y = -121 * DEG2RAD;
+      earthSpinGroup.add(earthMesh);
+
+      observerLocalGroup = new THREE.Group();
+      closeRootGroup.add(observerLocalGroup);
+
+      spaceLunarSystemGroup = new THREE.Group();
+      closeRootGroup.add(spaceLunarSystemGroup);
+
+      moonOrbitGroup = new THREE.Group();
+      spaceLunarSystemGroup.add(moonOrbitGroup);
+
+      moonBodyGroup = new THREE.Group();
+      spaceLunarSystemGroup.add(moonBodyGroup);
+
+      moonBodyGroup.add(new THREE.Mesh(
+        new THREE.SphereGeometry(MOON_R, 48, 36),
+        new THREE.MeshStandardMaterial({ map: createMoonTexture(), roughness: 0.88, metalness: 0.02 })
+      ));
+
+      const capPts = [];
+      for (let i = 0; i <= 96; i++) {
+        const a = (i / 96) * Math.PI * 2;
+        capPts.push(new THREE.Vector3(Math.cos(a) * (MOON_R + 0.05), Math.sin(a) * (MOON_R + 0.05), 0));
+      }
+      moonBodyGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(capPts), new THREE.LineBasicMaterial({ color: 0x22d3ee })));
+      const mTag = createTextSprite('月球', { fontSize: 26, color: '#e0f2fe', borderColor: 'rgba(56,189,248,0.75)', scale: 1.5 });
+      mTag.position.set(0, MOON_R + 0.62, 0);
+      moonBodyGroup.add(mTag);
+    }
+
+    function getObserverSpaceBasis(latDeg, decDeg, hour) {
+      const lat = latDeg * DEG2RAD;
+      const dec = decDeg * DEG2RAD;
+      const H = (hour - 12.0) * 15.0 * DEG2RAD;
+
+      const U_local = new THREE.Vector3(Math.cos(lat) * Math.cos(H), Math.sin(lat), -Math.cos(lat) * Math.sin(H)).normalize();
+      const E_local = new THREE.Vector3(-Math.sin(H), 0, -Math.cos(H)).normalize();
+      const N_local = new THREE.Vector3(-Math.sin(lat) * Math.cos(H), Math.cos(lat), Math.sin(lat) * Math.sin(H)).normalize();
+
+      const rotZ = new THREE.Euler(0, 0, -dec, 'XYZ');
+      const U_world = U_local.clone().applyEuler(rotZ).normalize();
+      const E_world = E_local.clone().applyEuler(rotZ).normalize();
+      const N_world = N_local.clone().applyEuler(rotZ).normalize();
+      const S_world = new THREE.Vector3(1, 0, 0);
+
+      const s_U = S_world.dot(U_world);
+      const altDeg = Math.asin(clamp(s_U, -1, 1)) * RAD2DEG;
+
+      return {
+        H, U_world, E_world, N_world, S_world,
+        s_E: S_world.dot(E_world),
+        s_U,
+        s_N: S_world.dot(N_world),
+        altDeg
+      };
+    }
+
+    function getSpaceMoonPosition(moonAge, useInc) {
+      const phaseAngle = (moonAge / SYNODIC_MONTH) * Math.PI * 2;
+      const inc = useInc ? 5.14 * DEG2RAD : 0;
+      // 以交點位於上下弦、反交點位於朔望，開啟 5.14° 傾角即可清楚展示「朔望不一定發生日食／月食」
+      return new THREE.Vector3(
+        Math.cos(phaseAngle) * Math.cos(inc) * MOON_ORBIT_R,
+        Math.cos(phaseAngle) * Math.sin(inc) * MOON_ORBIT_R,
+        -Math.sin(phaseAngle) * MOON_ORBIT_R
+      );
+    }
+
+    function updateCloseSpaceScene(basis) {
+      const showClose = state.focusLayer !== 'seasons';
+      closeRootGroup.visible = showClose;
+      spaceDirectHaloMesh = null;
+      if (!showClose) return;
+
+      earthTiltGroup.rotation.set(0, 0, -state.dec * DEG2RAD);
+      earthSpinGroup.rotation.y = basis.H;
+
+      clearGroup(observerLocalGroup);
+      observerLocalGroup.position.copy(basis.U_world).multiplyScalar(EARTH_R + 0.025);
+
+      const diskR = 1.65;
+      const arrowOrigin = basis.U_world.clone().multiplyScalar(0.03);
+
+      // 1. 地表半透明方位切圓盤與 N/E/W 向量
+      if (state.showHorizonDisk) {
+        const localDisk = new THREE.Mesh(
+          new THREE.CircleGeometry(diskR, 48),
+          new THREE.MeshBasicMaterial({ color: 0x064e3b, transparent: true, opacity: 0.62, side: THREE.DoubleSide })
+        );
+        localDisk.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), basis.U_world);
+        observerLocalGroup.add(localDisk);
+
+        observerLocalGroup.add(createSolidArrow(arrowOrigin, basis.N_world, 1.55, 0x38bdf8, 0.036, 0.22, 0.095));
+        const nLbl = createTextSprite('正北 N', { fontSize: 23, color: '#38bdf8', borderColor: 'rgba(56,189,248,0.85)', scale: 1.25 });
+        nLbl.position.copy(basis.N_world).multiplyScalar(2.05).addScaledVector(basis.U_world, 0.14);
+        observerLocalGroup.add(nLbl);
+
+        observerLocalGroup.add(createSolidArrow(arrowOrigin, basis.E_world, 1.55, 0x34d399, 0.036, 0.22, 0.095));
+        const eLbl = createTextSprite('正東 E', { fontSize: 23, color: '#34d399', borderColor: 'rgba(52,211,153,0.85)', scale: 1.25 });
+        eLbl.position.copy(basis.E_world).multiplyScalar(2.05).addScaledVector(basis.U_world, 0.14);
+        observerLocalGroup.add(eLbl);
+
+        const W_world = basis.E_world.clone().negate();
+        observerLocalGroup.add(createSolidArrow(arrowOrigin, W_world, 1.35, 0xfb7185, 0.028, 0.19, 0.08));
+        const wLbl = createTextSprite('正西 W', { fontSize: 21, color: '#fb7185', borderColor: 'rgba(251,113,133,0.75)', scale: 1.15 });
+        wLbl.position.copy(W_world).multiplyScalar(1.85).addScaledVector(basis.U_world, 0.14);
+        observerLocalGroup.add(wLbl);
+
+        // 太陽水平投影方位扇形（日出/日落觀察）
+        const horizLen = Math.hypot(basis.s_E, basis.s_N);
+        if (horizLen > 0.08 && basis.s_U > -0.22) {
+          const sunAz = Math.atan2(basis.s_N, basis.s_E);
+          const baseA = basis.s_E >= 0 ? 0 : (sunAz >= 0 ? Math.PI : -Math.PI);
+          const color = basis.s_E >= 0 ? 0x10b981 : 0xf43f5e;
+          const secVerts = [];
+          for (let i = 0; i < 18; i++) {
+            const a1 = baseA + (sunAz - baseA) * (i / 18);
+            const a2 = baseA + (sunAz - baseA) * ((i + 1) / 18);
+            const p1 = new THREE.Vector3().addScaledVector(basis.E_world, Math.cos(a1) * diskR * 0.94).addScaledVector(basis.N_world, Math.sin(a1) * diskR * 0.94).addScaledVector(basis.U_world, 0.025);
+            const p2 = new THREE.Vector3().addScaledVector(basis.E_world, Math.cos(a2) * diskR * 0.94).addScaledVector(basis.N_world, Math.sin(a2) * diskR * 0.94).addScaledVector(basis.U_world, 0.025);
+            secVerts.push(arrowOrigin.x, arrowOrigin.y, arrowOrigin.z, p1.x, p1.y, p1.z, p2.x, p2.y, p2.z);
+          }
+          const secGeo = new THREE.BufferGeometry();
+          secGeo.setAttribute('position', new THREE.Float32BufferAttribute(secVerts, 3));
+          observerLocalGroup.add(new THREE.Mesh(secGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.28, side: THREE.DoubleSide })));
+        }
+      }
+
+      // 2. 共用 3D 觀測者小人（高度約地球半徑的 0.32 倍，帽簷朝正南 S = -N，左手正東 E）
+      const figHeight = EARTH_R * 0.32;
+      const fig = createObserverFigure(figHeight);
+      const figBasis = new THREE.Matrix4().makeBasis(
+        basis.E_world,
+        basis.U_world,
+        basis.N_world.clone().negate()
+      );
+      fig.quaternion.setFromRotationMatrix(figBasis);
+      observerLocalGroup.add(fig);
+
+      // 小人頭頂上方延伸青白色虛線「天頂 Z」指示線
+      const headTop = basis.U_world.clone().multiplyScalar(figHeight * 0.98);
+      const zenithTip = basis.U_world.clone().multiplyScalar(figHeight + 1.15);
+      const zLine = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([headTop, zenithTip]),
+        new THREE.LineDashedMaterial({ color: 0xbae6fd, dashSize: 0.14, gapSize: 0.1, transparent: true, opacity: 0.9 })
+      );
+      zLine.computeLineDistances();
+      observerLocalGroup.add(zLine);
+      const zLbl = createTextSprite('天頂 Z', { fontSize: 20, color: '#e0f2fe', borderColor: 'rgba(186,230,253,0.75)', scale: 1.05 });
+      zLbl.position.copy(zenithTip).addScaledVector(basis.U_world, 0.22);
+      observerLocalGroup.add(zLbl);
+
+      // 腳底水平向右指向太陽的「☀ 太陽方向」箭頭
+      observerLocalGroup.add(createSolidArrow(arrowOrigin, basis.S_world, 2.35, 0xfbbf24, 0.04, 0.26, 0.11));
+      const sLbl = createTextSprite('☀ 太陽方向', { fontSize: 22, color: '#fde047', borderColor: 'rgba(250,204,21,0.85)', scale: 1.25 });
+      sLbl.position.copy(basis.S_world).multiplyScalar(2.85).addScaledVector(basis.U_world, 0.16);
+      observerLocalGroup.add(sLbl);
+
+      // 3. 「是否直射頭頂」強化視覺：聚焦光束、天頂夾角扇形、脈衝光環與動態地表影子
+      if (state.showSunAngleShadow && basis.altDeg > 0.2) {
+        const isDirect = basis.altDeg >= 89.2;
+        const beamOrigin = headTop.clone().addScaledVector(basis.S_world, 2.9);
+        const beamDir = basis.S_world.clone().negate();
+        // 金色聚焦陽光束直射小人頭頂
+        observerLocalGroup.add(createSolidArrow(beamOrigin, beamDir, 2.85, isDirect ? 0xfef08a : 0xfbbf24, isDirect ? 0.048 : 0.036, 0.26, 0.11));
+
+        if (isDirect) {
+          // 直射頭頂：頭頂亮起金色脈衝光環與膠囊標籤
+          const halo = createDirectSunHalo(figHeight * 0.34);
+          halo.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), basis.U_world);
+          halo.position.copy(headTop).addScaledVector(basis.U_world, 0.08);
+          observerLocalGroup.add(halo);
+          spaceDirectHaloMesh = halo;
+
+          const directBadge = createTextSprite('直射頭頂 90°', {
+            fontSize: 24,
+            color: '#fef08a',
+            bgColor: 'rgba(120, 53, 15, 0.92)',
+            borderColor: 'rgba(253, 224, 71, 0.95)',
+            scale: 1.45,
+            renderOrder: 30
+          });
+          directBadge.position.copy(headTop).addScaledVector(basis.U_world, 0.65).addScaledVector(basis.S_world, 0.72);
+          observerLocalGroup.add(directBadge);
+        } else {
+          // 斜射：繪製天頂距夾角扇形與仰角標籤
+          const sector = createZenithSunSector(headTop, basis.U_world, basis.S_world, 0.95, 0xfbbf24, 0.38);
+          if (sector) observerLocalGroup.add(sector);
+
+          const midDir = basis.U_world.clone().add(basis.S_world).normalize();
+          const altBadge = createTextSprite(`仰角 ${basis.altDeg.toFixed(1)}°`, {
+            fontSize: 21,
+            color: '#fde047',
+            borderColor: 'rgba(251, 191, 36, 0.85)',
+            scale: 1.25,
+            renderOrder: 30
+          });
+          altBadge.position.copy(headTop).addScaledVector(midDir, 1.32);
+          observerLocalGroup.add(altBadge);
+        }
+
+        // 動態地表影子（反向於太陽水平投影方向 -s_h，長度 h / tan(仰角)）
+        const horizDir = new THREE.Vector3()
+          .addScaledVector(basis.E_world, -basis.s_E)
+          .addScaledVector(basis.N_world, -basis.s_N);
+        const hLen = horizDir.length();
+        if (hLen > 0.015 && !isDirect) {
+          horizDir.normalize();
+          const tanAlt = Math.max(0.08, Math.tan(basis.altDeg * DEG2RAD));
+          const shadowLen = Math.min(diskR * 0.92, figHeight / tanAlt);
+          const shadowMat = new THREE.MeshBasicMaterial({ color: 0x020617, transparent: true, opacity: 0.72, depthWrite: false });
+          const shadowGeo = new THREE.ConeGeometry(figHeight * 0.14, shadowLen, 12);
+          shadowGeo.translate(0, shadowLen * 0.5, 0);
+          const shadowMesh = new THREE.Mesh(shadowGeo, shadowMat);
+          shadowMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), horizDir);
+          shadowMesh.position.copy(basis.U_world).multiplyScalar(0.038);
+          observerLocalGroup.add(shadowMesh);
+        }
+      }
+
+      // 4. 月球公轉系統（日地月＋月相模式）
+      spaceLunarSystemGroup.visible = state.focusLayer === 'lunar';
+      if (state.focusLayer === 'lunar') {
+        clearGroup(moonOrbitGroup);
+        const pts = [];
+        for (let i = 0; i <= 128; i++) pts.push(getSpaceMoonPosition((i / 128) * SYNODIC_MONTH, state.useMoonInclination));
+        moonOrbitGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.45 })));
+        [{ age: 0, l: '朔 (初一)' }, { age: 7.38, l: '上弦 (初七)' }, { age: 14.77, l: '望 (十五)' }, { age: 22.15, l: '下弦 (廿二)' }].forEach(n => {
+          const p = getSpaceMoonPosition(n.age, state.useMoonInclination);
+          const lbl = createTextSprite(n.l, { fontSize: 22, color: '#bae6fd', borderColor: 'rgba(56,189,248,0.45)', scale: 1.45 });
+          lbl.position.copy(p).add(new THREE.Vector3(0, -0.62, 0));
+          moonOrbitGroup.add(lbl);
+        });
+        moonBodyGroup.position.copy(getSpaceMoonPosition(state.moonAge, state.useMoonInclination));
+        moonBodyGroup.lookAt(0, 0, 0);
+      }
+    }
+
+    function setSeasonCameraPreset(preset) {
+      state.seasonPreset = preset;
+      const activePos = getOrbitPos(state.orbitDeg);
+      if (preset === 'textbook') {
+        spaceCamCtrl.targetTheta = 0.0; spaceCamCtrl.targetPhi = 0.62; spaceCamCtrl.targetRadius = 34.5; spaceCamCtrl.targetLookAt.set(0, 0.2, 0);
+      } else if (preset === 'northpole') {
+        spaceCamCtrl.targetTheta = 0.0; spaceCamCtrl.targetPhi = 0.04; spaceCamCtrl.targetRadius = 36.0; spaceCamCtrl.targetLookAt.set(0, 0, 0);
+      } else if (preset === 'direct') {
+        spaceCamCtrl.targetTheta = (state.orbitDeg === 90 || state.orbitDeg === 270) ? Math.PI / 2 : 0.15;
+        spaceCamCtrl.targetPhi = 1.25; spaceCamCtrl.targetRadius = 11.5; spaceCamCtrl.targetLookAt.copy(activePos);
+      } else if (preset === 'follow') {
+        spaceCamCtrl.targetPhi = 0.92; spaceCamCtrl.targetRadius = 9.5; spaceCamCtrl.targetLookAt.copy(activePos);
+      }
+      document.querySelectorAll('.season-view-btn').forEach(b => {
+        b.className = b.dataset.seasonView === preset
+          ? 'season-view-btn min-h-[32px] px-2 rounded-lg bg-emerald-500/25 border border-emerald-400/75 text-emerald-200 text-[11px] font-semibold transition'
+          : 'season-view-btn min-h-[32px] px-2 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-300 text-[11px] font-medium transition';
+      });
+    }
+
+    function setSpaceCameraPreset(preset, sideHint = null) {
+      state.spacePreset = preset;
+      if (preset === 'terminator') {
+        const mode = sideHint || (Math.abs(state.hour - 12) < 1.5 ? 'noon' : state.hour < 12 ? 'dawn' : 'dusk');
+        if (mode === 'noon') {
+          // 側面特寫小人頭頂受光角度與是否直射
+          spaceCamCtrl.targetTheta = 0.42;
+          spaceCamCtrl.targetPhi = 1.32;
+          spaceCamCtrl.targetRadius = 10.6;
+          spaceCamCtrl.targetLookAt.set(1.15, 0.2, 0);
+        } else if (mode === 'dusk') {
+          spaceCamCtrl.targetTheta = Math.PI - 0.34;
+          spaceCamCtrl.targetPhi = 1.05;
+          spaceCamCtrl.targetRadius = 13.8;
+          spaceCamCtrl.targetLookAt.set(0.2, 0.4, 0);
+        } else {
+          spaceCamCtrl.targetTheta = 0.34;
+          spaceCamCtrl.targetPhi = 1.05;
+          spaceCamCtrl.targetRadius = 13.8;
+          spaceCamCtrl.targetLookAt.set(0.2, 0.4, 0);
+        }
+      } else if (preset === 'northpole') {
+        spaceCamCtrl.targetTheta = 0.02; spaceCamCtrl.targetPhi = 0.06;
+        spaceCamCtrl.targetRadius = state.focusLayer === 'lunar' ? 26.0 : 15.5;
+        spaceCamCtrl.targetLookAt.set(0.3, 0, 0);
+      } else if (preset === 'system') {
+        spaceCamCtrl.targetTheta = 0.36; spaceCamCtrl.targetPhi = 0.84;
+        spaceCamCtrl.targetRadius = 25.5; spaceCamCtrl.targetLookAt.set(0.5, 0, 0);
+      }
+
+      document.querySelectorAll('.space-view-btn').forEach(b => {
+        b.className = b.dataset.spaceView === preset
+          ? 'space-view-btn min-h-[32px] px-2 rounded-lg bg-amber-500/25 border border-amber-400/75 text-amber-200 text-[11px] font-semibold transition'
+          : 'space-view-btn min-h-[32px] px-2 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-300 text-[11px] font-medium transition';
+      });
+    }
+
+    // =========================================================================
+    // 視窗 B：地面觀測者天球視角（放置同款 3D 觀測者小人＋影子＋天頂夾角）
+    // =========================================================================
+    let groundScene, groundCamera, groundRenderer, groundCamCtrl;
+    let gSunMesh, gSunGlow, gSunRayLine, gMoonGroup, gMoonMesh, gMoonDirLight, gMoonRayLine, gMoonOrbitGroup;
+    let gAxesGroup, gRefTracksGroup, gActiveTrackGroup, gHorizonMarkersGroup, gObserverFxGroup;
+    let groundDirectHaloMesh = null;
+    const GROUND_FIG_SCALE = 1.65;
+
+    function initGroundScene() {
+      const host = document.getElementById('ground-canvas-host');
+      groundScene = new THREE.Scene();
+      groundScene.background = new THREE.Color(0x050a18);
+      groundScene.fog = new THREE.FogExp2(0x050a18, 0.008);
+
+      groundCamera = new THREE.PerspectiveCamera(45, host.clientWidth / Math.max(1, host.clientHeight), 0.1, 200);
+      groundRenderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      groundRenderer.setSize(host.clientWidth, host.clientHeight);
+      groundRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      host.appendChild(groundRenderer.domElement);
+
+      groundCamCtrl = createOrbitController(groundRenderer.domElement, {
+        theta: 0.72,
+        phi: 1.02,
+        radius: 26.5,
+        minRadius: 8,
+        maxRadius: 50,
+        lookAt: new THREE.Vector3(0, 1.4, 0)
+      });
+
+      groundScene.add(new THREE.AmbientLight(0x475569, 0.65));
+      gMoonDirLight = new THREE.DirectionalLight(0xfffbeb, 2.2);
+      gMoonDirLight.position.set(10, 10, 0);
+      groundScene.add(gMoonDirLight);
+
+      // 半透明地平面與方位
+      const hGrp = new THREE.Group();
+      const dGeo = new THREE.CircleGeometry(SKY_R, 96);
+      dGeo.rotateX(-Math.PI / 2);
+      hGrp.add(new THREE.Mesh(dGeo, new THREE.MeshBasicMaterial({ color: 0x064e3b, transparent: true, opacity: 0.44, side: THREE.DoubleSide })));
+
+      const rPts = [];
+      for (let i = 0; i <= 128; i++) {
+        const a = (i / 128) * Math.PI * 2;
+        rPts.push(new THREE.Vector3(Math.cos(a) * SKY_R, 0, Math.sin(a) * SKY_R));
+      }
+      hGrp.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(rPts), new THREE.LineBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.85 })));
+
+      const crossMat = new THREE.LineBasicMaterial({ color: 0x6ee7b7, transparent: true, opacity: 0.55 });
+      hGrp.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0.01, -SKY_R), new THREE.Vector3(0, 0.01, SKY_R)]), crossMat));
+      hGrp.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-SKY_R, 0.01, 0), new THREE.Vector3(SKY_R, 0.01, 0)]), crossMat));
+
+      [
+        { text: '北 (N)', pos: [0, 0.6, -SKY_R - 1.25], color: '#38bdf8', border: 'rgba(56,189,248,0.85)' },
+        { text: '南 (S)', pos: [0, 0.6, SKY_R + 1.25], color: '#f8fafc', border: 'rgba(148,163,184,0.55)' },
+        { text: '正東 (E)', pos: [SKY_R + 1.35, 0.6, 0], color: '#34d399', border: 'rgba(52,211,153,0.85)' },
+        { text: '正西 (W)', pos: [-SKY_R - 1.35, 0.6, 0], color: '#fb7185', border: 'rgba(251,113,133,0.85)' }
+      ].forEach(c => {
+        const sp = createTextSprite(c.text, { fontSize: 34, color: c.color, borderColor: c.border, scale: 2.15 });
+        sp.position.set(...c.pos);
+        hGrp.add(sp);
+      });
+      groundScene.add(hGrp);
+
+      // 地面同款 3D 觀測者小人（面朝 +Z 正南 S，左手 +X 正東 E）
+      const groundFig = createObserverFigure(GROUND_FIG_SCALE);
+      groundScene.add(groundFig);
+
+      const zLine = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, GROUND_FIG_SCALE * 0.98, 0), new THREE.Vector3(0, SKY_R, 0)]),
+        new THREE.LineDashedMaterial({ color: 0xbae6fd, dashSize: 0.35, gapSize: 0.25, transparent: true, opacity: 0.72 })
+      );
+      zLine.computeLineDistances();
+      groundScene.add(zLine);
+      const zLbl = createTextSprite('天頂 (Z)', { fontSize: 28, color: '#e2e8f0', borderColor: 'rgba(148,163,184,0.45)', scale: 1.65 });
+      zLbl.position.set(0, SKY_R + 0.6, 0);
+      groundScene.add(zLbl);
+
+      groundScene.add(new THREE.Mesh(
+        new THREE.SphereGeometry(SKY_R, 36, 18, 0, Math.PI * 2, 0, Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true, transparent: true, opacity: 0.05 })
+      ));
+
+      gAxesGroup = new THREE.Group();
+      gRefTracksGroup = new THREE.Group();
+      gActiveTrackGroup = new THREE.Group();
+      gHorizonMarkersGroup = new THREE.Group();
+      gMoonOrbitGroup = new THREE.Group();
+      gObserverFxGroup = new THREE.Group();
+      groundScene.add(gAxesGroup, gRefTracksGroup, gActiveTrackGroup, gHorizonMarkersGroup, gMoonOrbitGroup, gObserverFxGroup);
+
+      gSunMesh = new THREE.Mesh(new THREE.SphereGeometry(0.5, 24, 24), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+      gSunGlow = new THREE.Mesh(new THREE.SphereGeometry(0.9, 24, 24), new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.42 }));
+      gSunMesh.add(gSunGlow);
+      groundScene.add(gSunMesh);
+
+      gSunRayLine = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, GROUND_FIG_SCALE * 0.96, 0), new THREE.Vector3(0, 5, 0)]),
+        new THREE.LineBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.95 })
+      );
+      groundScene.add(gSunRayLine);
+
+      gMoonGroup = new THREE.Group();
+      gMoonMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.55, 36, 28),
+        new THREE.MeshStandardMaterial({ map: createMoonTexture(), roughness: 0.88, metalness: 0.02 })
+      );
+      gMoonGroup.add(gMoonMesh);
+      const mLbl = createTextSprite('月球', { fontSize: 26, color: '#bae6fd', borderColor: 'rgba(56,189,248,0.8)', scale: 1.5 });
+      mLbl.position.set(0, 0.9, 0);
+      gMoonGroup.add(mLbl);
+      groundScene.add(gMoonGroup);
+
+      gMoonRayLine = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, GROUND_FIG_SCALE * 0.96, 0), new THREE.Vector3(0, 5, 0)]),
+        new THREE.LineDashedMaterial({ color: 0x38bdf8, dashSize: 0.3, gapSize: 0.2, transparent: true, opacity: 0.8 })
+      );
+      groundScene.add(gMoonRayLine);
+    }
+
+    function getSkyPos3D(latDeg, decDeg, H_rad, radius = SKY_R) {
+      const lat = latDeg * DEG2RAD;
+      const dec = decDeg * DEG2RAD;
+      const c_E = -Math.cos(dec) * Math.sin(H_rad);
+      const c_U = Math.cos(dec) * Math.cos(lat) * Math.cos(H_rad) + Math.sin(dec) * Math.sin(lat);
+      const c_N = -Math.cos(dec) * Math.sin(lat) * Math.cos(H_rad) + Math.sin(dec) * Math.cos(lat);
+      return new THREE.Vector3(c_E * radius, c_U * radius, -c_N * radius);
+    }
+
+    function buildGroundOrbitRing(latDeg, decDeg, options = {}) {
+      const { dayColor = 0xff6b35, nightColor = 0x475569, isDashed = false, dayOpacity = 0.95, nightOpacity = 0.22, tubeRadius = 0 } = options;
+      const group = new THREE.Group();
+      const segs = 144;
+      const pts = [];
+      for (let i = 0; i <= segs; i++) pts.push(getSkyPos3D(latDeg, decDeg, -Math.PI + (i / segs) * Math.PI * 2));
+
+      for (let i = 0; i < segs; i++) {
+        if (isDashed && i % 2 === 1) continue;
+        const isUp = (pts[i].y + pts[i + 1].y) * 0.5 >= 0;
+        group.add(new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints([pts[i], pts[i + 1]]),
+          new THREE.LineBasicMaterial({ color: isUp ? dayColor : nightColor, transparent: true, opacity: isUp ? dayOpacity : nightOpacity })
+        ));
+      }
+
+      if (tubeRadius > 0) {
+        let chain = [];
+        const chains = [];
+        for (let i = 0; i <= segs; i++) {
+          if (pts[i].y >= 0) chain.push(pts[i]);
+          else if (chain.length > 1) { chains.push(chain); chain = []; }
+          else chain = [];
+        }
+        if (chain.length > 1) chains.push(chain);
+        chains.forEach(c => {
+          if (c.length >= 2) {
+            group.add(new THREE.Mesh(
+              new THREE.TubeGeometry(new THREE.CatmullRomCurve3(c), Math.max(12, c.length), tubeRadius, 8, false),
+              new THREE.MeshBasicMaterial({ color: dayColor, transparent: true, opacity: 0.92 })
+            ));
+          }
+        });
+      }
+      return group;
+    }
+
+    function addGroundAzimuthSector(group, startRad, endRad, hexColor) {
+      const steps = 26;
+      const radius = SKY_R * 0.97;
+      const verts = [];
+      const arcPts = [];
+      for (let i = 0; i < steps; i++) {
+        const a1 = startRad + (endRad - startRad) * (i / steps);
+        const a2 = startRad + (endRad - startRad) * ((i + 1) / steps);
+        const p1 = new THREE.Vector3(Math.cos(a1) * radius, 0.03, -Math.sin(a1) * radius);
+        const p2 = new THREE.Vector3(Math.cos(a2) * radius, 0.03, -Math.sin(a2) * radius);
+        verts.push(0, 0.03, 0, p1.x, p1.y, p1.z, p2.x, p2.y, p2.z);
+        if (i === 0) arcPts.push(p1);
+        arcPts.push(p2);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+      group.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: hexColor, transparent: true, opacity: 0.25, side: THREE.DoubleSide })));
+      group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(arcPts), new THREE.LineBasicMaterial({ color: hexColor })));
+    }
+
+    function getMoonDeclination(orbitDeg, moonAge, useInc) {
+      const p = (moonAge / SYNODIC_MONTH) * Math.PI * 2;
+      const eps = getEffectiveTilt() * DEG2RAD;
+      const sunLon = (orbitDeg - 90) * DEG2RAD;
+      const moonLon = sunLon + p;
+      const beta = useInc ? 5.14 * DEG2RAD * Math.cos(p) : 0;
+      const sinDec = Math.sin(eps) * Math.sin(moonLon) * Math.cos(beta) + Math.cos(eps) * Math.sin(beta);
+      return Math.asin(clamp(sinDec, -1, 1)) * RAD2DEG;
+    }
+
+    function updateGroundScene(solarData, basis, rebuildOrbits) {
+      if (rebuildOrbits) {
+        clearGroup(gAxesGroup);
+        const latRad = state.lat * DEG2RAD;
+        const ncpPos = new THREE.Vector3(0, SKY_R * Math.sin(latRad), -SKY_R * Math.cos(latRad));
+        const scpPos = new THREE.Vector3(0, -SKY_R * Math.sin(latRad), SKY_R * Math.cos(latRad));
+        const axisLine = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints([scpPos, ncpPos]),
+          new THREE.LineDashedMaterial({ color: 0x38bdf8, dashSize: 0.4, gapSize: 0.25, transparent: true, opacity: 0.72 })
+        );
+        axisLine.computeLineDistances();
+        gAxesGroup.add(axisLine);
+
+        // 標示天球北極（北極星，仰角＝當地北緯）或天球南極
+        if (Math.abs(state.lat) >= 1.0) {
+          const isNorth = state.lat > 0;
+          const polePos = isNorth ? ncpPos : scpPos;
+          const poleDot = new THREE.Mesh(
+            new THREE.SphereGeometry(0.18, 14, 14),
+            new THREE.MeshBasicMaterial({ color: 0x7dd3fc })
+          );
+          poleDot.position.copy(polePos);
+          gAxesGroup.add(poleDot);
+          const poleText = isNorth
+            ? `★ 北極星 (仰角 ${Math.abs(state.lat).toFixed(1)}°)`
+            : `天球南極 (仰角 ${Math.abs(state.lat).toFixed(1)}°)`;
+          const poleLbl = createTextSprite(poleText, {
+            fontSize: 22,
+            color: '#bae6fd',
+            borderColor: 'rgba(56,189,248,0.8)',
+            scale: 1.45
+          });
+          poleLbl.position.copy(polePos).add(new THREE.Vector3(0, 0.72, 0));
+          gAxesGroup.add(poleLbl);
+        }
+
+        clearGroup(gRefTracksGroup);
+        if (state.showRefTracks) {
+          if (Math.abs(state.dec) > 1.2) gRefTracksGroup.add(buildGroundOrbitRing(state.lat, 0, { dayColor: 0xf8fafc, isDashed: true, dayOpacity: 0.55, nightOpacity: 0.14 }));
+          if (Math.abs(state.dec + 23.5) > 1.2) gRefTracksGroup.add(buildGroundOrbitRing(state.lat, -23.5, { dayColor: 0x38bdf8, isDashed: true, dayOpacity: 0.42, nightOpacity: 0.1 }));
+          if (Math.abs(state.dec - 23.5) > 1.2) gRefTracksGroup.add(buildGroundOrbitRing(state.lat, 23.5, { dayColor: 0xfb923c, isDashed: true, dayOpacity: 0.42, nightOpacity: 0.1 }));
+        }
+
+        clearGroup(gActiveTrackGroup);
+        const activeColor = state.dec > 2 ? 0xff6b35 : state.dec < -2 ? 0x38bdf8 : 0xfbbf24;
+        gActiveTrackGroup.add(buildGroundOrbitRing(state.lat, state.dec, { dayColor: activeColor, nightColor: 0x475569, dayOpacity: 0.98, nightOpacity: 0.24, tubeRadius: 0.075 }));
+
+        clearGroup(gHorizonMarkersGroup);
+        if (solarData.status === 'normal') {
+          const risePos = new THREE.Vector3(solarData.s_E0 * SKY_R, 0.04, -solarData.s_N0 * SKY_R);
+          const setPos = new THREE.Vector3(-solarData.s_E0 * SKY_R, 0.04, -solarData.s_N0 * SKY_R);
+
+          const rDot = new THREE.Mesh(new THREE.SphereGeometry(0.25, 16, 16), new THREE.MeshBasicMaterial({ color: 0x10b981 }));
+          rDot.position.copy(risePos);
+          const sDot = new THREE.Mesh(new THREE.SphereGeometry(0.25, 16, 16), new THREE.MeshBasicMaterial({ color: 0xf43f5e }));
+          sDot.position.copy(setPos);
+          gHorizonMarkersGroup.add(rDot, sDot);
+
+          const off = Math.abs(solarData.offsetDeg);
+          const dir = solarData.offsetDeg > 0.1 ? '偏北' : solarData.offsetDeg < -0.1 ? '偏南' : '';
+          const rLbl = createTextSprite(off < 0.1 ? '日出：正東' : `日出：東${dir} ${off.toFixed(1)}°`, { fontSize: 25, color: '#6ee7b7', borderColor: 'rgba(16,185,129,0.85)', scale: 1.65 });
+          rLbl.position.copy(risePos).add(new THREE.Vector3(0.4, 0.72, 0));
+          gHorizonMarkersGroup.add(rLbl);
+
+          const sLbl = createTextSprite(off < 0.1 ? '日落：正西' : `日落：西${dir} ${off.toFixed(1)}°`, { fontSize: 25, color: '#fda4af', borderColor: 'rgba(244,63,94,0.85)', scale: 1.65 });
+          sLbl.position.copy(setPos).add(new THREE.Vector3(-0.4, 0.72, 0));
+          gHorizonMarkersGroup.add(sLbl);
+
+          if (off > 0.4) {
+            const riseA = Math.atan2(-risePos.z, risePos.x);
+            addGroundAzimuthSector(gHorizonMarkersGroup, 0, riseA, 0x10b981);
+            const setA = Math.atan2(-setPos.z, setPos.x);
+            addGroundAzimuthSector(gHorizonMarkersGroup, setA >= 0 ? Math.PI : -Math.PI, setA, 0xf43f5e);
+          }
+        }
+      }
+
+      const sunPos = new THREE.Vector3(basis.s_E * SKY_R, basis.s_U * SKY_R, -basis.s_N * SKY_R);
+      gSunMesh.position.copy(sunPos);
+      const sArr = gSunRayLine.geometry.attributes.position.array;
+      sArr[0] = 0; sArr[1] = GROUND_FIG_SCALE * 0.96; sArr[2] = 0;
+      sArr[3] = sunPos.x; sArr[4] = sunPos.y; sArr[5] = sunPos.z;
+      gSunRayLine.geometry.attributes.position.needsUpdate = true;
+      gSunMesh.material.color.setHex(sunPos.y >= -0.05 ? 0xfef08a : 0x64748b);
+      gSunGlow.visible = sunPos.y >= -0.05;
+
+      // 地面小人頭頂直射光環、天頂夾角扇形與即時地表影子
+      clearGroup(gObserverFxGroup);
+      groundDirectHaloMesh = null;
+      if (state.showSunAngleShadow && basis.altDeg > 0.2) {
+        const isDirect = basis.altDeg >= 89.2;
+        const headTop = new THREE.Vector3(0, GROUND_FIG_SCALE * 0.98, 0);
+        const sDir = sunPos.clone().normalize();
+        const uDir = new THREE.Vector3(0, 1, 0);
+
+        if (isDirect) {
+          const halo = createDirectSunHalo(GROUND_FIG_SCALE * 0.38);
+          halo.position.set(0, GROUND_FIG_SCALE * 1.06, 0);
+          gObserverFxGroup.add(halo);
+          groundDirectHaloMesh = halo;
+          const lbl = createTextSprite('直射頭頂 90°', { fontSize: 24, color: '#fef08a', bgColor: 'rgba(120,53,15,0.92)', borderColor: 'rgba(253,224,71,0.95)', scale: 1.55, renderOrder: 30 });
+          lbl.position.set(0, GROUND_FIG_SCALE * 1.55, 0);
+          gObserverFxGroup.add(lbl);
+        } else {
+          const sector = createZenithSunSector(headTop, uDir, sDir, 2.2, 0xfbbf24, 0.32);
+          if (sector) gObserverFxGroup.add(sector);
+          const horizShadow = new THREE.Vector3(-basis.s_E, 0, basis.s_N);
+          if (horizShadow.length() > 0.015) {
+            horizShadow.normalize();
+            const tanAlt = Math.max(0.08, Math.tan(basis.altDeg * DEG2RAD));
+            const sLen = Math.min(SKY_R * 0.88, GROUND_FIG_SCALE / tanAlt);
+            const sGeo = new THREE.ConeGeometry(0.24, sLen, 14);
+            sGeo.translate(0, sLen * 0.5, 0);
+            const sMesh = new THREE.Mesh(sGeo, new THREE.MeshBasicMaterial({ color: 0x020617, transparent: true, opacity: 0.72, depthWrite: false }));
+            sMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), horizShadow);
+            sMesh.position.y = 0.05;
+            gObserverFxGroup.add(sMesh);
+          }
+        }
+      }
+
+      const showLunar = state.focusLayer === 'lunar';
+      gMoonGroup.visible = showLunar;
+      gMoonRayLine.visible = showLunar;
+      gMoonOrbitGroup.visible = showLunar;
+      if (showLunar) {
+        const mDec = getMoonDeclination(state.orbitDeg, state.moonAge, state.useMoonInclination);
+        clearGroup(gMoonOrbitGroup);
+        gMoonOrbitGroup.add(buildGroundOrbitRing(state.lat, mDec, { dayColor: 0xa78bfa, isDashed: true, dayOpacity: 0.8, nightOpacity: 0.16 }));
+        const pAngle = (state.moonAge / SYNODIC_MONTH) * Math.PI * 2;
+        const mPos = getSkyPos3D(state.lat, mDec, basis.H - pAngle, SKY_R * 0.96);
+        gMoonGroup.position.copy(mPos);
+        gMoonMesh.lookAt(0, GROUND_FIG_SCALE * 0.85, 0);
+        gMoonDirLight.position.copy(sunPos.clone().normalize()).multiplyScalar(30);
+        const mArr = gMoonRayLine.geometry.attributes.position.array;
+        mArr[0] = 0; mArr[1] = GROUND_FIG_SCALE * 0.96; mArr[2] = 0;
+        mArr[3] = mPos.x; mArr[4] = mPos.y; mArr[5] = mPos.z;
+        gMoonRayLine.geometry.attributes.position.needsUpdate = true;
+        gMoonRayLine.computeLineDistances();
+      }
+    }
+
+    function setGroundCameraPreset(preset) {
+      state.groundPreset = preset;
+      if (preset === 'iso') {
+        groundCamCtrl.targetTheta = 0.72; groundCamCtrl.targetPhi = 1.02; groundCamCtrl.targetRadius = 26.5; groundCamCtrl.targetLookAt.set(0, 1.4, 0);
+      } else if (preset === 'east') {
+        groundCamCtrl.targetTheta = Math.PI / 2; groundCamCtrl.targetPhi = 1.48; groundCamCtrl.targetRadius = 27.5; groundCamCtrl.targetLookAt.set(0, 1.8, 0);
+      } else if (preset === 'top') {
+        groundCamCtrl.targetTheta = 0.0; groundCamCtrl.targetPhi = 0.03; groundCamCtrl.targetRadius = 29.5; groundCamCtrl.targetLookAt.set(0, 0, 0);
+      } else if (preset === 'observer') {
+        // 站於觀測者後方（偏北 -Z）面向正南 (+Z) 仰望南方天空：可同時看見正東(左)、正南(前)、正西(右)
+        groundCamCtrl.targetTheta = Math.PI; groundCamCtrl.targetPhi = 1.36; groundCamCtrl.targetRadius = 18.5; groundCamCtrl.targetLookAt.set(0, 2.0, 1.5);
+      }
+      document.querySelectorAll('.ground-view-btn').forEach(b => {
+        b.className = b.dataset.groundView === preset
+          ? 'ground-view-btn min-h-[32px] px-2 rounded-lg bg-sky-500/25 border border-sky-400/75 text-sky-200 text-[11px] font-semibold transition'
+          : 'ground-view-btn min-h-[32px] px-2 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-300 text-[11px] font-medium transition';
+      });
+    }
+
+    // =========================================================================
+    // 2D 即時月相觀測窗與 UI 同步
+    // =========================================================================
+    function formatHHMM(raw) {
+      const hNorm = ((raw % 24) + 24) % 24;
+      const hh = Math.floor(hNorm);
+      const mm = Math.round((hNorm - hh) * 60);
+      if (mm === 60) return `${String((hh + 1) % 24).padStart(2, '0')}:00`;
+      return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+    }
+
+    function getMoonPhaseInfo(moonAge) {
+      const age = ((moonAge % SYNODIC_MONTH) + SYNODIC_MONTH) % SYNODIC_MONTH;
+      const phaseAngle = (age / SYNODIC_MONTH) * Math.PI * 2;
+      const illumPct = Math.round(((1 - Math.cos(phaseAngle)) / 2) * 100);
+      const deg = (phaseAngle * RAD2DEG) % 360;
+      let name = '殘月';
+      if (deg < 12 || deg >= 348) name = '朔 / 新月';
+      else if (deg < 78) name = '眉月';
+      else if (deg <= 102) name = '上弦月';
+      else if (deg < 168) name = '盈凸月';
+      else if (deg <= 192) name = '望 / 滿月';
+      else if (deg < 258) name = '虧凸月';
+      else if (deg <= 282) name = '下弦月';
+      return { age, phaseAngle, illumPct, name };
+    }
+
+    function renderMoon2D(sunPos3D, moonPos3D, phaseAngle) {
+      const canvas = document.getElementById('moon-2d-canvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const cx = canvas.width / 2, cy = canvas.height / 2, r = 52;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const mHat = moonPos3D.clone().normalize();
+      const sHat = sunPos3D.clone().normalize();
+      let upPlane = new THREE.Vector3(0, 1, 0).addScaledVector(mHat, -mHat.y);
+      if (upPlane.lengthSq() < 1e-4) upPlane = new THREE.Vector3(0, 0, -1);
+      upPlane.normalize();
+      const rightPlane = new THREE.Vector3().crossVectors(mHat, upPlane).normalize();
+      const screenA = Math.atan2(-sHat.dot(upPlane), sHat.dot(rightPlane));
+      const cosP = Math.cos(phaseAngle);
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(screenA);
+      ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fillStyle = '#1e293b'; ctx.fill();
+      ctx.save(); ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.clip();
+      ctx.fillStyle = '#fef3c7';
+      ctx.beginPath();
+      ctx.arc(0, 0, r, -Math.PI / 2, Math.PI / 2, false);
+      ctx.ellipse(0, 0, r * Math.abs(cosP), r, 0, Math.PI / 2, -Math.PI / 2, cosP > 0);
+      ctx.closePath(); ctx.fill(); ctx.restore();
+      ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(r + 6, 0); ctx.lineTo(r + 22, 0); ctx.stroke();
+      ctx.restore();
+    }
+
+    function updateAll(rebuildOrbits = true) {
+      state.dec = getDecFromOrbitDeg(state.orbitDeg, getEffectiveTilt());
+      const solarData = computeSolarKinematics(state.lat, state.dec);
+      const basis = getObserverSpaceBasis(state.lat, state.dec, state.hour);
+
+      updateSeasonsScene();
+      updateCloseSpaceScene(basis);
+      updateGroundScene(solarData, basis, rebuildOrbits);
+      updateUI(solarData, basis);
+    }
+
+    function updateUI(solarData, basis) {
+      const dateInfo = getOrbitDateInfo(state.orbitDeg);
+      const latDir = state.lat > 0 ? 'N' : state.lat < 0 ? 'S' : '';
+      let latNote = Math.abs(state.lat - 23.5) < 0.1 ? ' (北回歸線)' : Math.abs(state.lat + 23.5) < 0.1 ? ' (南回歸線)' : Math.abs(state.lat) < 0.1 ? ' (赤道)' : '';
+      const latStr = `${Math.abs(state.lat).toFixed(1)}°${latDir}${latNote}`;
+      document.getElementById('top-lat').textContent = latStr;
+      document.getElementById('drawer-lat-text').textContent = latStr;
+
+      const decSign = state.dec > 0 ? '+' : '';
+      document.getElementById('top-dec').textContent = `${dateInfo.name} ${decSign}${state.dec.toFixed(1)}°`;
+      document.getElementById('drawer-orbit-text').textContent = `約 ${dateInfo.dateStr}・${dateInfo.name}`;
+      document.getElementById('orbit-slider').value = (state.orbitDeg / 360) * 365;
+
+      const timeStr = formatHHMM(state.hour);
+      let timeTag = '';
+      if (solarData.status === 'normal') {
+        if (Math.abs(state.hour - solarData.sunriseHour) < 0.12) timeTag = ' (日出)';
+        else if (Math.abs(state.hour - solarData.sunsetHour) < 0.12) timeTag = ' (日落)';
+        else if (Math.abs(state.hour - 12) < 0.12) timeTag = ' (正午)';
+      }
+      document.getElementById('top-time-badge').textContent = `${timeStr}${timeTag}`;
+      document.getElementById('drawer-time-text').textContent = `${timeStr}${timeTag}`;
+      document.getElementById('time-slider').value = state.hour;
+      const quickTime = document.getElementById('time-slider-quick');
+      if (quickTime) quickTime.value = state.hour;
+
+      const altEl = document.getElementById('top-alt');
+      const shadowLiveEl = document.getElementById('drawer-shadow-live');
+      if (basis.altDeg >= 89.2) {
+        altEl.textContent = '直射頭頂 90.0°';
+        altEl.className = 'text-yellow-300';
+        if (shadowLiveEl) shadowLiveEl.textContent = '目前狀態：直射頭頂 90°，幾乎無影';
+      } else if (basis.altDeg > 0) {
+        altEl.textContent = `斜射 ${basis.altDeg.toFixed(1)}°`;
+        altEl.className = 'text-amber-300';
+        if (shadowLiveEl) {
+          const shE = -basis.s_E;
+          const shN = -basis.s_N;
+          const azDeg = (Math.atan2(shE, shN) * RAD2DEG + 360) % 360;
+          const dirs = ['正北 N', '東北 NE', '正東 E', '東南 SE', '正南 S', '西南 SW', '正西 W', '西北 NW'];
+          const dirName = dirs[Math.round(azDeg / 45) % 8];
+          shadowLiveEl.textContent = `目前狀態：斜射 ${basis.altDeg.toFixed(1)}°・影子倒向${dirName}`;
+        }
+      } else {
+        altEl.textContent = `地平線下 (${basis.altDeg.toFixed(1)}°)`;
+        altEl.className = 'text-slate-400';
+        if (shadowLiveEl) shadowLiveEl.textContent = '目前狀態：夜間（太陽位於地平線下）';
+      }
+
+      let riseTxt = '', setTxt = '', dayLenStr = '';
+      if (solarData.status === 'polar_day') {
+        riseTxt = '永晝不落'; setTxt = '永晝不落'; dayLenStr = '24時00分 (永晝)';
+        document.getElementById('top-azimuth-box').innerHTML = `<span class="text-amber-300">永晝（24小時不落）</span>`;
+      } else if (solarData.status === 'polar_night') {
+        riseTxt = '永夜未升'; setTxt = '永夜未升'; dayLenStr = '0時00分 (永夜)';
+        document.getElementById('top-azimuth-box').innerHTML = `<span class="text-sky-300">永夜（全日未升起）</span>`;
+      } else {
+        const off = Math.abs(solarData.offsetDeg);
+        const dir = solarData.offsetDeg > 0.1 ? '偏北' : solarData.offsetDeg < -0.1 ? '偏南' : '';
+        riseTxt = off < 0.1 ? '正東 0°' : `東${dir} ${off.toFixed(1)}°`;
+        setTxt = off < 0.1 ? '正西 0°' : `西${dir} ${off.toFixed(1)}°`;
+        let h = Math.floor(solarData.dayLen);
+        let m = Math.round((solarData.dayLen - h) * 60);
+        if (m === 60) { h += 1; m = 0; }
+        dayLenStr = `${h}時${String(m).padStart(2, '0')}分`;
+        document.getElementById('top-azimuth-box').innerHTML = `日出：<span class="text-emerald-300">${riseTxt}</span><span class="mx-1.5 text-slate-500">｜</span>日落：<span class="text-rose-300">${setTxt}</span>`;
+      }
+      document.getElementById('drawer-daylen-text').textContent = `晝長 ${dayLenStr}`;
+
+      document.getElementById('scard-title').textContent = `${dateInfo.name}（約 ${dateInfo.dateStr}）`;
+      const subDir = state.dec > 0.1 ? `北緯 ${state.dec.toFixed(1)}°` : state.dec < -0.1 ? `南緯 ${Math.abs(state.dec).toFixed(1)}°` : '赤道 0°';
+      document.getElementById('scard-subsolar').textContent = state.zeroTilt ? '赤道 0°（無傾斜）' : subDir;
+      document.getElementById('scard-noon-alt').textContent = `${Math.max(0, solarData.noonAlt).toFixed(1)}°`;
+      document.getElementById('scard-daylen').textContent = dayLenStr;
+      document.getElementById('scard-rise').textContent = riseTxt;
+      document.getElementById('scard-set').textContent = setTxt;
+      document.getElementById('scard-reason').textContent = state.zeroTilt
+        ? '若自轉軸 0° 無傾斜，太陽全年直射赤道，無四季變化且日出日落皆在正東/正西。'
+        : state.dec > 1 ? `地軸傾斜使北半球傾向太陽，直射 ${subDir}，天球軌道整體北移。`
+        : state.dec < -1 ? `地軸傾斜使南半球傾向太陽，直射 ${subDir}，天球軌道整體南移。`
+        : '太陽光直射赤道，全球晝夜等長，日出正東、日落正西。';
+
+      const mInfo = getMoonPhaseInfo(state.moonAge);
+      document.getElementById('drawer-moon-text').textContent = `${mInfo.age.toFixed(1)}天・${mInfo.name}`;
+      document.getElementById('moon-slider').value = state.moonAge;
+      if (state.focusLayer === 'lunar') {
+        document.getElementById('hud-phase-name').textContent = `${mInfo.name}（月齡 ${mInfo.age.toFixed(1)} 天）`;
+        document.getElementById('hud-illum-pct').textContent = `${mInfo.illumPct}%`;
+        const mDec = getMoonDeclination(state.orbitDeg, state.moonAge, state.useMoonInclination);
+        const tHour = 12 + (state.moonAge / SYNODIC_MONTH) * 24;
+        const mRS = computeSolarKinematics(state.lat, mDec);
+        if (mRS.status === 'normal') {
+          const halfH = (mRS.H0 * RAD2DEG) / 15;
+          document.getElementById('hud-moonrise').textContent = formatHHMM(tHour - halfH);
+          document.getElementById('hud-moontransit').textContent = formatHHMM(tHour);
+          document.getElementById('hud-moonset').textContent = formatHHMM(tHour + halfH);
+        } else if (mRS.status === 'polar_day') {
+          document.getElementById('hud-moonrise').textContent = '全日不落';
+          document.getElementById('hud-moontransit').textContent = formatHHMM(tHour);
+          document.getElementById('hud-moonset').textContent = '全日不落';
+        } else {
+          document.getElementById('hud-moonrise').textContent = '全日未升';
+          document.getElementById('hud-moontransit').textContent = '--:--';
+          document.getElementById('hud-moonset').textContent = '全日未升';
+        }
+        const s3 = new THREE.Vector3(basis.s_E * SKY_R, basis.s_U * SKY_R, -basis.s_N * SKY_R);
+        const m3 = getSkyPos3D(state.lat, mDec, basis.H - mInfo.phaseAngle, SKY_R);
+        const alt = Math.asin(clamp(m3.y / SKY_R, -1, 1)) * RAD2DEG;
+        const vb = document.getElementById('hud-moon-vis');
+        vb.className = alt >= 0
+          ? 'inline-block text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+          : 'inline-block text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700';
+        vb.textContent = alt >= 0 ? `地平線上（${alt.toFixed(0)}°）` : `地平線下（${alt.toFixed(0)}°）`;
+        renderMoon2D(s3, m3, mInfo.phaseAngle);
+      }
+
+      document.querySelectorAll('.lat-preset-btn').forEach(btn => {
+        const active = Math.abs(state.lat - parseFloat(btn.dataset.lat)) < 0.25;
+        btn.className = active
+          ? 'lat-preset-btn min-h-[30px] px-2 rounded-lg bg-sky-500/25 border border-sky-400/75 text-[11px] text-sky-200 font-bold'
+          : 'lat-preset-btn min-h-[30px] px-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] text-slate-200';
+      });
+
+      document.querySelectorAll('.orbit-shortcut-btn').forEach(btn => {
+        const d = parseFloat(btn.dataset.orbitDeg);
+        const active = Math.abs(state.orbitDeg - d) < 5 || Math.abs(state.orbitDeg - d - 360) < 5 || Math.abs(state.orbitDeg - d + 360) < 5;
+        btn.className = active
+          ? 'orbit-shortcut-btn min-h-[40px] px-2.5 rounded-xl bg-amber-500/25 border border-amber-400/75 text-amber-200 font-bold text-xs transition'
+          : 'orbit-shortcut-btn min-h-[40px] px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-semibold text-xs transition';
+      });
+    }
+
+    function jumpToOrbitDeg(deg) {
+      state.orbitDeg = ((deg % 360) + 360) % 360;
+      if (state.focusLayer === 'seasons' && (state.seasonPreset === 'direct' || state.seasonPreset === 'follow')) {
+        setSeasonCameraPreset(state.seasonPreset);
+      }
+      updateAll(true);
+    }
+
+    function updatePlayButtonLabel() {
+      const btn = document.getElementById('btn-play');
+      if (!btn) return;
+      if (state.isPlaying) {
+        btn.textContent = '⏸ 暫停';
+      } else {
+        const labels = { rotation: '▶ 播放自轉', year: '▶ 播放公轉', orbit: '▶ 播放月相' };
+        btn.textContent = labels[state.animMode] || '▶ 播放';
+      }
+    }
+
+    function setAnimMode(mode) {
+      state.animMode = mode;
+      document.querySelectorAll('.anim-mode-btn').forEach(x => {
+        x.className = x.dataset.anim === state.animMode
+          ? 'anim-mode-btn min-h-[34px] px-2.5 rounded-lg bg-amber-500/25 border border-amber-400/75 text-amber-200 text-xs font-bold'
+          : 'anim-mode-btn min-h-[34px] px-2.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 text-xs font-medium';
+      });
+      updatePlayButtonLabel();
+    }
+
+    function syncLayoutVars() {
+      const hdr = document.getElementById('top-header');
+      const btm = document.getElementById('bottom-sheet');
+      if (hdr) document.documentElement.style.setProperty('--header-h', `${hdr.offsetHeight}px`);
+      if (btm) document.documentElement.style.setProperty('--bottom-bar-h', `${btm.offsetHeight}px`);
+    }
+
+    function setFocusLayer(layer) {
+      state.focusLayer = layer;
+      const isSeasons = layer === 'seasons';
+      const isLunar = layer === 'lunar';
+
+      // 切換焦點模式時自動連動對應的自動播放模式，避免按下播放沒有明顯反應
+      setAnimMode(isSeasons ? 'year' : isLunar ? 'orbit' : 'rotation');
+
+      document.getElementById('season-view-btns').classList.toggle('hidden', !isSeasons);
+      document.getElementById('season-view-btns').classList.toggle('flex', isSeasons);
+      document.getElementById('space-view-btns').classList.toggle('hidden', isSeasons);
+      document.getElementById('space-view-btns').classList.toggle('flex', !isSeasons);
+      document.getElementById('season-info-card').classList.toggle('hidden', !isSeasons);
+      document.getElementById('space-callout').classList.toggle('hidden', isSeasons);
+      document.getElementById('space-callout').classList.toggle('sm:flex', !isSeasons);
+      document.getElementById('moon-viewfinder').classList.toggle('hidden', !isLunar);
+
+      const badge = document.getElementById('space-title-badge');
+      if (isSeasons) {
+        badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span><span>圖7-11 3D 四季公轉軌道</span>`;
+        setSeasonCameraPreset('textbook');
+      } else if (isLunar) {
+        badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-sky-400 animate-pulse"></span><span>太空日地月系統與月相</span>`;
+        setSpaceCameraPreset('system');
+      } else {
+        badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span><span>太空晨昏線與局部方位</span>`;
+        setSpaceCameraPreset('terminator');
+      }
+
+      document.querySelectorAll('.focus-btn').forEach(b => {
+        const active = b.dataset.focus === layer;
+        b.className = active
+          ? `focus-btn min-h-[32px] px-2.5 rounded-lg ${layer === 'seasons' ? 'bg-emerald-500' : layer === 'lunar' ? 'bg-sky-500' : 'bg-amber-500'} text-slate-950 font-bold text-[11px] sm:text-xs transition`
+          : 'focus-btn min-h-[32px] px-2.5 rounded-lg text-slate-300 hover:text-white font-medium text-[11px] sm:text-xs transition';
+      });
+      updateAll(true);
+    }
+
+    function setViewMode(mode) {
+      state.viewMode = mode;
+      document.getElementById('space-pane').style.display = mode === 'ground' ? 'none' : 'block';
+      document.getElementById('ground-pane').style.display = mode === 'space' ? 'none' : 'block';
+      const mb = document.getElementById('btn-mobile-cycle-view');
+      if (mb) mb.textContent = mode === 'dual' ? '視角：雙視角' : mode === 'space' ? '視角：太空' : '視角：地面';
+      document.querySelectorAll('.mode-btn').forEach(b => {
+        b.className = b.dataset.mode === mode
+          ? 'mode-btn min-h-[32px] px-2 rounded-lg bg-sky-500 text-slate-950 font-bold text-xs transition'
+          : 'mode-btn min-h-[32px] px-2 rounded-lg text-slate-300 hover:text-white font-medium text-xs transition';
+      });
+      handleResize();
+    }
+
+    function setDrawerOpen(open) {
+      state.isDrawerOpen = open;
+      const d = document.getElementById('bottom-sheet-drawer');
+      d.style.maxHeight = open ? '42dvh' : '0px';
+      d.style.opacity = open ? '1' : '0';
+      document.getElementById('sheet-toggle-icon').textContent = open ? '▼' : '▲';
+      document.getElementById('sheet-toggle-text').textContent = open ? '收合設定' : '展開設定';
+    }
+
+    function handleResize() {
+      const sh = document.getElementById('space-canvas-host');
+      if (sh && sh.clientWidth > 0 && sh.clientHeight > 0) {
+        spaceCamera.aspect = sh.clientWidth / sh.clientHeight;
+        spaceCamera.updateProjectionMatrix();
+        spaceRenderer.setSize(sh.clientWidth, sh.clientHeight);
+      }
+      const gh = document.getElementById('ground-canvas-host');
+      if (gh && gh.clientWidth > 0 && gh.clientHeight > 0) {
+        groundCamera.aspect = gh.clientWidth / gh.clientHeight;
+        groundCamera.updateProjectionMatrix();
+        groundRenderer.setSize(gh.clientWidth, gh.clientHeight);
+      }
+    }
+
+    function bindEvents() {
+      document.querySelectorAll('.focus-btn').forEach(b => b.addEventListener('click', () => setFocusLayer(b.dataset.focus)));
+      document.querySelectorAll('.mode-btn').forEach(b => b.addEventListener('click', () => setViewMode(b.dataset.mode)));
+      document.getElementById('btn-mobile-cycle-view').addEventListener('click', () => {
+        const order = ['dual', 'space', 'ground'];
+        setViewMode(order[(order.indexOf(state.viewMode) + 1) % order.length]);
+      });
+
+      document.querySelectorAll('.season-view-btn').forEach(b => b.addEventListener('click', () => setSeasonCameraPreset(b.dataset.seasonView)));
+      document.querySelectorAll('.space-view-btn').forEach(b => b.addEventListener('click', () => setSpaceCameraPreset(b.dataset.spaceView)));
+      document.querySelectorAll('.ground-view-btn').forEach(b => b.addEventListener('click', () => setGroundCameraPreset(b.dataset.groundView)));
+      document.querySelectorAll('.orbit-shortcut-btn').forEach(b => b.addEventListener('click', () => jumpToOrbitDeg(parseFloat(b.dataset.orbitDeg))));
+
+      document.getElementById('btn-sunrise').addEventListener('click', () => {
+        const s = computeSolarKinematics(state.lat, state.dec);
+        state.isPlaying = false; updatePlayButtonLabel();
+        state.hour = s.status === 'normal' ? s.sunriseHour : 6.0;
+        if (state.focusLayer !== 'seasons' && state.spacePreset === 'terminator') setSpaceCameraPreset('terminator', 'dawn');
+        updateAll(false);
+      });
+
+      document.getElementById('btn-noon').addEventListener('click', () => {
+        state.isPlaying = false; updatePlayButtonLabel();
+        state.hour = 12.0;
+        if (state.focusLayer !== 'seasons' && state.spacePreset === 'terminator') setSpaceCameraPreset('terminator', 'noon');
+        updateAll(false);
+      });
+
+      document.getElementById('btn-sunset').addEventListener('click', () => {
+        const s = computeSolarKinematics(state.lat, state.dec);
+        state.isPlaying = false; updatePlayButtonLabel();
+        state.hour = s.status === 'normal' ? s.sunsetHour : 18.0;
+        if (state.focusLayer !== 'seasons' && state.spacePreset === 'terminator') setSpaceCameraPreset('terminator', 'dusk');
+        updateAll(false);
+      });
+
+      document.getElementById('btn-play').addEventListener('click', () => {
+        state.isPlaying = !state.isPlaying;
+        updatePlayButtonLabel();
+      });
+
+      document.querySelectorAll('.anim-mode-btn').forEach(b => b.addEventListener('click', () => {
+        setAnimMode(b.dataset.anim);
+      }));
+
+      document.querySelectorAll('.lat-preset-btn').forEach(b => b.addEventListener('click', () => {
+        state.lat = parseFloat(b.dataset.lat);
+        document.getElementById('lat-slider').value = state.lat;
+        updateAll(true);
+      }));
+
+      document.getElementById('toggle-sheet-btn').addEventListener('click', () => setDrawerOpen(!state.isDrawerOpen));
+      document.getElementById('toggle-season-card-btn').addEventListener('click', () => {
+        state.isSeasonCardOpen = !state.isSeasonCardOpen;
+        document.getElementById('season-card-body').style.display = state.isSeasonCardOpen ? 'block' : 'none';
+        document.getElementById('toggle-season-card-btn').textContent = state.isSeasonCardOpen ? '收合' : '展開';
+      });
+      document.getElementById('toggle-moon-card-btn').addEventListener('click', () => {
+        state.isMoonCardOpen = !state.isMoonCardOpen;
+        document.getElementById('moon-card-body').style.display = state.isMoonCardOpen ? 'block' : 'none';
+        document.getElementById('toggle-moon-card-btn').textContent = state.isMoonCardOpen ? '收合' : '展開';
+      });
+
+      document.getElementById('orbit-slider').addEventListener('input', e => {
+        state.orbitDeg = (parseFloat(e.target.value) / 365) * 360;
+        updateAll(true);
+      });
+      const onTimeInput = e => {
+        state.hour = parseFloat(e.target.value);
+        state.isPlaying = false; updatePlayButtonLabel();
+        updateAll(false);
+      };
+      document.getElementById('time-slider').addEventListener('input', onTimeInput);
+      const qTime = document.getElementById('time-slider-quick');
+      if (qTime) qTime.addEventListener('input', onTimeInput);
+
+      document.getElementById('lat-slider').addEventListener('input', e => {
+        state.lat = parseFloat(e.target.value);
+        updateAll(true);
+      });
+      document.getElementById('moon-slider').addEventListener('input', e => {
+        state.moonAge = parseFloat(e.target.value);
+        if (state.focusLayer !== 'lunar') setFocusLayer('lunar');
+        updateAll(false);
+      });
+      document.querySelectorAll('.moon-preset-link').forEach(b => b.addEventListener('click', () => {
+        state.moonAge = parseFloat(b.dataset.moonAge);
+        if (state.focusLayer !== 'lunar') setFocusLayer('lunar');
+        updateAll(false);
+      }));
+
+      document.getElementById('chk-sun-angle-shadow').addEventListener('change', e => {
+        state.showSunAngleShadow = e.target.checked;
+        updateAll(false);
+      });
+      document.getElementById('chk-horizon-disk').addEventListener('change', e => {
+        state.showHorizonDisk = e.target.checked;
+        updateAll(false);
+      });
+      document.getElementById('chk-zero-tilt').addEventListener('change', e => {
+        state.zeroTilt = e.target.checked;
+        updateAll(true);
+      });
+      document.getElementById('chk-ref-tracks').addEventListener('change', e => {
+        state.showRefTracks = e.target.checked;
+        updateAll(true);
+      });
+      document.getElementById('chk-moon-tilt').addEventListener('change', e => {
+        state.useMoonInclination = e.target.checked;
+        updateAll(true);
+      });
+
+      window.addEventListener('resize', () => {
+        syncLayoutVars();
+        handleResize();
+      });
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const nowSec = performance.now() * 0.004;
+
+      // 直射頭頂光環柔和脈衝動畫
+      if (spaceDirectHaloMesh) {
+        const s = 1.0 + Math.sin(nowSec) * 0.14;
+        spaceDirectHaloMesh.scale.set(s, 1, s);
+      }
+      if (groundDirectHaloMesh) {
+        const s = 1.0 + Math.sin(nowSec) * 0.14;
+        groundDirectHaloMesh.scale.set(s, 1, s);
+      }
+
+      if (state.isPlaying) {
+        if (state.animMode === 'year') {
+          state.orbitDeg = (state.orbitDeg + 0.35) % 360;
+          updateAll(true);
+        } else if (state.animMode === 'rotation') {
+          state.hour = (state.hour + 0.035) % 24;
+          updateAll(false);
+        } else {
+          state.moonAge = (state.moonAge + 0.04) % SYNODIC_MONTH;
+          updateAll(false);
+        }
+      }
+
+      if (state.focusLayer === 'seasons' && state.seasonPreset === 'follow') {
+        spaceCamCtrl.targetLookAt.copy(getOrbitPos(state.orbitDeg));
+      }
+
+      if (state.viewMode !== 'ground') {
+        spaceCamCtrl.updateCamera(spaceCamera);
+        spaceRenderer.render(spaceScene, spaceCamera);
+      }
+      if (state.viewMode !== 'space') {
+        groundCamCtrl.updateCamera(groundCamera);
+        groundRenderer.render(groundScene, groundCamera);
+      }
+    }
+
+    window.onload = function () {
+      initSpaceScene();
+      initGroundScene();
+      bindEvents();
+      setAnimMode('rotation');
+      updateAll(true);
+      setDrawerOpen(false);
+      syncLayoutVars();
+      if (window.ResizeObserver) {
+        const ro = new ResizeObserver(syncLayoutVars);
+        const hdr = document.getElementById('top-header');
+        const btm = document.getElementById('bottom-sheet');
+        if (hdr) ro.observe(hdr);
+        if (btm) ro.observe(btm);
+      }
+      animate();
+    };
+  </script>
+</body>
+</html>
