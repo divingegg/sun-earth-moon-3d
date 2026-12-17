@@ -1201,6 +1201,7 @@
     // =========================================================================
     let spaceScene, spaceCamera, spaceRenderer, spaceCamCtrl;
     let seasonsRootGroup, seasonsOrbitGroup, seasonsDynamicGroup, seasonsLabelsGroup;
+    let seasonsActiveHolder, seasonsActiveTilt, seasonsActiveMesh, seasonsSubsolarDot, seasonsSubsolarLbl, seasonsSunRayShaft, seasonsSunRayHead;
     let seasonsStaticEarthMeshes = [], staticEarthTiltGroups = [];
     let seasonEarthTex, sharedEarthTex;
 
@@ -1234,7 +1235,7 @@
       spaceCamera = new THREE.PerspectiveCamera(42, host.clientWidth / Math.max(1, host.clientHeight), 0.1, 450);
       spaceRenderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
       spaceRenderer.setSize(host.clientWidth, host.clientHeight);
-      spaceRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      spaceRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
       host.appendChild(spaceRenderer.domElement);
 
       // 預設鏡頭：側面特寫正午小人頭頂受光角度
@@ -1299,6 +1300,34 @@
       const sunLabel = createTextSprite('太陽 (焦點)', { fontSize: 30, color: '#fef08a', borderColor: 'rgba(250,204,21,0.85)', scale: 2.2 });
       sunLabel.position.set(0, 3.25, 0);
       seasonsLabelsGroup.add(sunLabel);
+
+      // 建立可重複利用的動態地球、直射點與光線箭頭（避免每幀重建與重編譯 Shader）
+      seasonsActiveHolder = new THREE.Group();
+      const ringGeo = new THREE.RingGeometry(SEASON_EARTH_R * 1.18, SEASON_EARTH_R * 1.32, 48);
+      ringGeo.rotateX(-Math.PI / 2);
+      seasonsActiveHolder.add(new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xfbbf24, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })));
+
+      seasonsActiveTilt = new THREE.Group();
+      seasonsActiveHolder.add(seasonsActiveTilt);
+      seasonsActiveTilt.add(new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, SEASON_EARTH_R * 3.1, 14), new THREE.MeshBasicMaterial({ color: 0x38bdf8 })));
+
+      seasonsActiveMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(SEASON_EARTH_R * 1.04, 48, 36),
+        createDayNightEarthMaterial(seasonEarthTex, new THREE.Vector3(1, 0, 0), 1.12)
+      );
+      seasonsActiveTilt.add(seasonsActiveMesh);
+
+      seasonsSubsolarDot = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 16), new THREE.MeshBasicMaterial({ color: 0xff6b35 }));
+      seasonsActiveHolder.add(seasonsSubsolarDot);
+
+      seasonsSubsolarLbl = createTextSprite('直射點', { fontSize: 22, color: '#fde047', borderColor: 'rgba(251,146,60,0.85)', scale: 1.5 });
+      seasonsActiveHolder.add(seasonsSubsolarLbl);
+      seasonsDynamicGroup.add(seasonsActiveHolder);
+
+      const rayMat = new THREE.MeshBasicMaterial({ color: 0xffa500 });
+      seasonsSunRayShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 1.0, 12), rayMat);
+      seasonsSunRayHead = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.7, 14), rayMat);
+      seasonsDynamicGroup.add(seasonsSunRayShaft, seasonsSunRayHead);
 
       rebuildSeasonsOrbitGeometry();
     }
@@ -1410,44 +1439,32 @@
         // 當動態地球與四節氣靜態地球重疊時隱藏靜態球體，避免雙重軸線與畫面閃爍
         item.tiltGrp.visible = angDiff > 10;
       });
-      clearGroup(seasonsDynamicGroup);
 
       const activePos = getOrbitPos(state.orbitDeg);
       const dirToSun = activePos.clone().negate().normalize();
-      const activeHolder = new THREE.Group();
-      activeHolder.position.copy(activePos);
-
-      const ringGeo = new THREE.RingGeometry(SEASON_EARTH_R * 1.18, SEASON_EARTH_R * 1.32, 48);
-      ringGeo.rotateX(-Math.PI / 2);
-      activeHolder.add(new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xfbbf24, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })));
-
-      const activeTilt = new THREE.Group();
-      activeTilt.rotation.set(0, 0, -epsRad);
-      activeHolder.add(activeTilt);
-      activeTilt.add(new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, SEASON_EARTH_R * 3.1, 14), new THREE.MeshBasicMaterial({ color: 0x38bdf8 })));
-
-      const activeMesh = new THREE.Mesh(
-        new THREE.SphereGeometry(SEASON_EARTH_R * 1.04, 48, 36),
-        createDayNightEarthMaterial(seasonEarthTex, dirToSun, 1.12)
-      );
-      activeMesh.rotation.y = -121 * DEG2RAD + (state.hour - 12) * 15 * DEG2RAD;
-      activeTilt.add(activeMesh);
+      seasonsActiveHolder.position.copy(activePos);
+      seasonsActiveTilt.rotation.set(0, 0, -epsRad);
+      seasonsActiveMesh.rotation.y = -121 * DEG2RAD + (state.hour - 12) * 15 * DEG2RAD;
+      seasonsActiveMesh.material.uniforms.uSunDir.value.copy(dirToSun);
 
       const subsolarWorld = dirToSun.clone().multiplyScalar(SEASON_EARTH_R * 1.06);
-      const dot = new THREE.Mesh(new THREE.SphereGeometry(0.24, 16, 16), new THREE.MeshBasicMaterial({ color: 0xff6b35 }));
-      dot.position.copy(subsolarWorld);
-      activeHolder.add(dot);
-
-      if (state.showSeasonLabels) {
-        const subLbl = createTextSprite('直射點', { fontSize: 22, color: '#fde047', borderColor: 'rgba(251,146,60,0.85)', scale: 1.5 });
-        subLbl.position.copy(subsolarWorld).add(new THREE.Vector3(0, 0.65, 0));
-        activeHolder.add(subLbl);
-      }
-      seasonsDynamicGroup.add(activeHolder);
+      seasonsSubsolarDot.position.copy(subsolarWorld);
+      seasonsSubsolarLbl.visible = state.showSeasonLabels;
+      seasonsSubsolarLbl.position.copy(subsolarWorld).add(new THREE.Vector3(0, 0.65, 0));
 
       const rayDir = activePos.clone().normalize();
       const activeDist = activePos.length();
-      seasonsDynamicGroup.add(createSolidArrow(rayDir.clone().multiplyScalar(2.35), rayDir, Math.max(0.8, activeDist - 2.35 - SEASON_EARTH_R * 1.08), 0xffa500, 0.1, 0.7, 0.3));
+      const totalLen = Math.max(0.8, activeDist - 2.35 - SEASON_EARTH_R * 1.08);
+      const headLen = 0.7;
+      const shaftLen = Math.max(0.1, totalLen - headLen);
+      const rayQuat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), rayDir);
+
+      seasonsSunRayShaft.quaternion.copy(rayQuat);
+      seasonsSunRayShaft.scale.set(1, shaftLen, 1);
+      seasonsSunRayShaft.position.copy(rayDir).multiplyScalar(2.35 + shaftLen * 0.5);
+
+      seasonsSunRayHead.quaternion.copy(rayQuat);
+      seasonsSunRayHead.position.copy(rayDir).multiplyScalar(2.35 + shaftLen + headLen * 0.5);
     }
 
     // -------------------------------------------------------------------------
@@ -1827,7 +1844,7 @@
       groundCamera = new THREE.PerspectiveCamera(45, host.clientWidth / Math.max(1, host.clientHeight), 0.1, 200);
       groundRenderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
       groundRenderer.setSize(host.clientWidth, host.clientHeight);
-      groundRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      groundRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
       host.appendChild(groundRenderer.domElement);
 
       groundCamCtrl = createOrbitController(groundRenderer.domElement, {
@@ -1945,13 +1962,23 @@
       const pts = [];
       for (let i = 0; i <= segs; i++) pts.push(getSkyPos3D(latDeg, decDeg, -Math.PI + (i / segs) * Math.PI * 2));
 
+      const dayVerts = [];
+      const nightVerts = [];
       for (let i = 0; i < segs; i++) {
         if (isDashed && i % 2 === 1) continue;
-        const isUp = (pts[i].y + pts[i + 1].y) * 0.5 >= 0;
-        group.add(new THREE.Line(
-          new THREE.BufferGeometry().setFromPoints([pts[i], pts[i + 1]]),
-          new THREE.LineBasicMaterial({ color: isUp ? dayColor : nightColor, transparent: true, opacity: isUp ? dayOpacity : nightOpacity })
-        ));
+        const p1 = pts[i], p2 = pts[i + 1];
+        const target = (p1.y + p2.y) * 0.5 >= 0 ? dayVerts : nightVerts;
+        target.push(p1.x, p1.y, p1.z, p2.x, p2.y, p2.z);
+      }
+      if (dayVerts.length > 0) {
+        const dGeo = new THREE.BufferGeometry();
+        dGeo.setAttribute('position', new THREE.Float32BufferAttribute(dayVerts, 3));
+        group.add(new THREE.LineSegments(dGeo, new THREE.LineBasicMaterial({ color: dayColor, transparent: true, opacity: dayOpacity })));
+      }
+      if (nightVerts.length > 0) {
+        const nGeo = new THREE.BufferGeometry();
+        nGeo.setAttribute('position', new THREE.Float32BufferAttribute(nightVerts, 3));
+        group.add(new THREE.LineSegments(nGeo, new THREE.LineBasicMaterial({ color: nightColor, transparent: true, opacity: nightOpacity })));
       }
 
       if (tubeRadius > 0) {
@@ -2005,47 +2032,58 @@
       return Math.asin(clamp(sinDec, -1, 1)) * RAD2DEG;
     }
 
+    let lastGroundAxesKey = '';
+    let lastGroundRefKey = '';
+
     function updateGroundScene(solarData, basis, rebuildOrbits) {
       if (rebuildOrbits) {
-        clearGroup(gAxesGroup);
-        const latRad = state.lat * DEG2RAD;
-        const ncpPos = new THREE.Vector3(0, SKY_R * Math.sin(latRad), -SKY_R * Math.cos(latRad));
-        const scpPos = new THREE.Vector3(0, -SKY_R * Math.sin(latRad), SKY_R * Math.cos(latRad));
-        const axisLine = new THREE.Line(
-          new THREE.BufferGeometry().setFromPoints([scpPos, ncpPos]),
-          new THREE.LineDashedMaterial({ color: 0x38bdf8, dashSize: 0.4, gapSize: 0.25, transparent: true, opacity: 0.72 })
-        );
-        axisLine.computeLineDistances();
-        gAxesGroup.add(axisLine);
-
-        // 標示天球北極（北極星，仰角＝當地北緯）或天球南極
-        if (Math.abs(state.lat) >= 1.0) {
-          const isNorth = state.lat > 0;
-          const polePos = isNorth ? ncpPos : scpPos;
-          const poleDot = new THREE.Mesh(
-            new THREE.SphereGeometry(0.18, 14, 14),
-            new THREE.MeshBasicMaterial({ color: 0x7dd3fc })
+        const axesKey = `${state.lat.toFixed(2)}`;
+        if (axesKey !== lastGroundAxesKey) {
+          lastGroundAxesKey = axesKey;
+          clearGroup(gAxesGroup);
+          const latRad = state.lat * DEG2RAD;
+          const ncpPos = new THREE.Vector3(0, SKY_R * Math.sin(latRad), -SKY_R * Math.cos(latRad));
+          const scpPos = new THREE.Vector3(0, -SKY_R * Math.sin(latRad), SKY_R * Math.cos(latRad));
+          const axisLine = new THREE.Line(
+            new THREE.BufferGeometry().setFromPoints([scpPos, ncpPos]),
+            new THREE.LineDashedMaterial({ color: 0x38bdf8, dashSize: 0.4, gapSize: 0.25, transparent: true, opacity: 0.72 })
           );
-          poleDot.position.copy(polePos);
-          gAxesGroup.add(poleDot);
-          const poleText = isNorth
-            ? `★ 北極星 (仰角 ${Math.abs(state.lat).toFixed(1)}°)`
-            : `天球南極 (仰角 ${Math.abs(state.lat).toFixed(1)}°)`;
-          const poleLbl = createTextSprite(poleText, {
-            fontSize: 22,
-            color: '#bae6fd',
-            borderColor: 'rgba(56,189,248,0.8)',
-            scale: 1.45
-          });
-          poleLbl.position.copy(polePos).add(new THREE.Vector3(0, 0.72, 0));
-          gAxesGroup.add(poleLbl);
+          axisLine.computeLineDistances();
+          gAxesGroup.add(axisLine);
+
+          // 標示天球北極（北極星，仰角＝當地北緯）或天球南極
+          if (Math.abs(state.lat) >= 1.0) {
+            const isNorth = state.lat > 0;
+            const polePos = isNorth ? ncpPos : scpPos;
+            const poleDot = new THREE.Mesh(
+              new THREE.SphereGeometry(0.18, 14, 14),
+              new THREE.MeshBasicMaterial({ color: 0x7dd3fc })
+            );
+            poleDot.position.copy(polePos);
+            gAxesGroup.add(poleDot);
+            const poleText = isNorth
+              ? `★ 北極星 (仰角 ${Math.abs(state.lat).toFixed(1)}°)`
+              : `天球南極 (仰角 ${Math.abs(state.lat).toFixed(1)}°)`;
+            const poleLbl = createTextSprite(poleText, {
+              fontSize: 22,
+              color: '#bae6fd',
+              borderColor: 'rgba(56,189,248,0.8)',
+              scale: 1.45
+            });
+            poleLbl.position.copy(polePos).add(new THREE.Vector3(0, 0.72, 0));
+            gAxesGroup.add(poleLbl);
+          }
         }
 
-        clearGroup(gRefTracksGroup);
-        if (state.showRefTracks) {
-          if (Math.abs(state.dec) > 1.2) gRefTracksGroup.add(buildGroundOrbitRing(state.lat, 0, { dayColor: 0xf8fafc, isDashed: true, dayOpacity: 0.55, nightOpacity: 0.14 }));
-          if (Math.abs(state.dec + 23.5) > 1.2) gRefTracksGroup.add(buildGroundOrbitRing(state.lat, -23.5, { dayColor: 0x38bdf8, isDashed: true, dayOpacity: 0.42, nightOpacity: 0.1 }));
-          if (Math.abs(state.dec - 23.5) > 1.2) gRefTracksGroup.add(buildGroundOrbitRing(state.lat, 23.5, { dayColor: 0xfb923c, isDashed: true, dayOpacity: 0.42, nightOpacity: 0.1 }));
+        const refKey = `${state.lat.toFixed(2)}|${state.showRefTracks}`;
+        if (refKey !== lastGroundRefKey) {
+          lastGroundRefKey = refKey;
+          clearGroup(gRefTracksGroup);
+          if (state.showRefTracks) {
+            gRefTracksGroup.add(buildGroundOrbitRing(state.lat, 0, { dayColor: 0xf8fafc, isDashed: true, dayOpacity: 0.55, nightOpacity: 0.14 }));
+            gRefTracksGroup.add(buildGroundOrbitRing(state.lat, -23.5, { dayColor: 0x38bdf8, isDashed: true, dayOpacity: 0.42, nightOpacity: 0.1 }));
+            gRefTracksGroup.add(buildGroundOrbitRing(state.lat, 23.5, { dayColor: 0xfb923c, isDashed: true, dayOpacity: 0.42, nightOpacity: 0.1 }));
+          }
         }
 
         clearGroup(gActiveTrackGroup);
