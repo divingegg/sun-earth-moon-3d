@@ -196,6 +196,9 @@
           <div class="text-slate-200">
             直射緯度：<strong id="scard-subsolar" class="text-amber-300">北緯 23.5°（北回歸線）</strong>
           </div>
+          <div class="text-slate-200">
+            日地距離：<strong id="scard-dist" class="text-cyan-300">1.016 AU（近遠日點）</strong>
+          </div>
           <div class="grid grid-cols-2 gap-1 bg-slate-900/85 rounded-lg p-1.5 border border-slate-800">
             <div>正午仰角：<strong id="scard-noon-alt" class="text-sky-300">90.0°</strong></div>
             <div>晝長：<strong id="scard-daylen" class="text-emerald-300">13時27分</strong></div>
@@ -520,6 +523,10 @@
                 <input id="chk-moon-tilt" type="checkbox" class="w-4 h-4 accent-cyan-400 rounded" />
                 <span>月球軌道 5.1° 傾角</span>
               </label>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer text-emerald-300 font-medium min-h-[30px]">
+                <input id="chk-exaggerate-orbit" type="checkbox" class="w-4 h-4 accent-emerald-400 rounded" />
+                <span>誇張橢圓軌道對照 (e=0.28)</span>
+              </label>
             </div>
           </div>
 
@@ -572,6 +579,9 @@
     const RAD2DEG = 180 / Math.PI;
     const SYNODIC_MONTH = 29.53;
     const ORBIT_R = 11.5;
+    const PERIHELION_DEG = 12.3; // 約 1/3 近日點（冬至 12/22 後約 12.5 天）
+    const REAL_ECCENTRICITY = 0.0167;
+    const EXAGGERATED_ECCENTRICITY = 0.28;
     const SEASON_EARTH_R = 1.65;
     const EARTH_R = 2.8;
     const MOON_R = 0.85;
@@ -672,7 +682,8 @@
       isSeasonCardOpen: true,
       isMoonCardOpen: true,
       showRefTracks: true,
-      useMoonInclination: false
+      useMoonInclination: false,
+      exaggerateOrbit: false
     };
 
     // =========================================================================
@@ -1189,7 +1200,7 @@
     // 視窗 A：太空場景（預設開啟「晨昏線/正午特寫」，側面直觀檢視小人頭頂直射）
     // =========================================================================
     let spaceScene, spaceCamera, spaceRenderer, spaceCamCtrl;
-    let seasonsRootGroup, seasonsDynamicGroup, seasonsLabelsGroup;
+    let seasonsRootGroup, seasonsOrbitGroup, seasonsDynamicGroup, seasonsLabelsGroup;
     let seasonsStaticEarthMeshes = [], staticEarthTiltGroups = [];
     let seasonEarthTex, sharedEarthTex;
 
@@ -1200,9 +1211,19 @@
     const raycaster = new THREE.Raycaster();
     const pointerNDC = new THREE.Vector2();
 
+    function getOrbitEccentricity() {
+      return state.exaggerateOrbit ? EXAGGERATED_ECCENTRICITY : REAL_ECCENTRICITY;
+    }
+
+    function getOrbitRadiusAU(orbitDeg, eccentricity = REAL_ECCENTRICITY) {
+      const nu = (orbitDeg - PERIHELION_DEG) * DEG2RAD;
+      return (1 - eccentricity * eccentricity) / (1 + eccentricity * Math.cos(nu));
+    }
+
     function getOrbitPos(orbitDeg) {
       const a = orbitDeg * DEG2RAD;
-      return new THREE.Vector3(Math.cos(a) * ORBIT_R, 0, -Math.sin(a) * ORBIT_R);
+      const r = ORBIT_R * getOrbitRadiusAU(orbitDeg, getOrbitEccentricity());
+      return new THREE.Vector3(Math.cos(a) * r, 0, -Math.sin(a) * r);
     }
 
     function initSpaceScene() {
@@ -1265,46 +1286,73 @@
 
     function initSeasonsSubScene() {
       seasonsRootGroup = new THREE.Group();
+      seasonsOrbitGroup = new THREE.Group();
       seasonsDynamicGroup = new THREE.Group();
       seasonsLabelsGroup = new THREE.Group();
-      seasonsRootGroup.add(seasonsDynamicGroup, seasonsLabelsGroup);
+      seasonsRootGroup.add(seasonsOrbitGroup, seasonsDynamicGroup, seasonsLabelsGroup);
       spaceScene.add(seasonsRootGroup);
 
       seasonsRootGroup.add(
         new THREE.Mesh(new THREE.SphereGeometry(2.15, 36, 36), new THREE.MeshBasicMaterial({ color: 0xfde047 })),
         new THREE.Mesh(new THREE.SphereGeometry(2.9, 32, 32), new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.32 }))
       );
-      const sunLabel = createTextSprite('太陽', { fontSize: 32, color: '#fef08a', borderColor: 'rgba(250,204,21,0.85)', scale: 2.3 });
+      const sunLabel = createTextSprite('太陽 (焦點)', { fontSize: 30, color: '#fef08a', borderColor: 'rgba(250,204,21,0.85)', scale: 2.2 });
       sunLabel.position.set(0, 3.25, 0);
       seasonsLabelsGroup.add(sunLabel);
 
+      rebuildSeasonsOrbitGeometry();
+    }
+
+    function rebuildSeasonsOrbitGeometry() {
+      if (!seasonsOrbitGroup) return;
+      clearGroup(seasonsOrbitGroup);
+      staticEarthTiltGroups = [];
+      seasonsStaticEarthMeshes = [];
+
       const orbPts = [];
-      for (let i = 0; i <= 160; i++) {
-        const a = (i / 160) * Math.PI * 2;
-        orbPts.push(new THREE.Vector3(Math.cos(a) * ORBIT_R, 0, -Math.sin(a) * ORBIT_R));
+      for (let i = 0; i <= 180; i++) {
+        orbPts.push(getOrbitPos((i / 180) * 360));
       }
-      seasonsRootGroup.add(new THREE.Line(
+      seasonsOrbitGroup.add(new THREE.Line(
         new THREE.BufferGeometry().setFromPoints(orbPts),
         new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.72 })
       ));
 
       [45, 135, 225, 315].forEach(deg => {
-        const a = deg * DEG2RAD;
-        const pos = new THREE.Vector3(Math.cos(a) * ORBIT_R, 0, -Math.sin(a) * ORBIT_R);
-        const tangent = new THREE.Vector3(-Math.sin(a), 0, -Math.cos(a)).normalize();
-        seasonsRootGroup.add(createSolidArrow(pos.clone().addScaledVector(tangent, -1.0), tangent, 2.0, 0x7dd3fc, 0.09, 0.65, 0.3));
+        const pos = getOrbitPos(deg);
+        const pNext = getOrbitPos(deg + 1.5);
+        const tangent = pNext.clone().sub(pos).normalize();
+        seasonsOrbitGroup.add(createSolidArrow(pos.clone().addScaledVector(tangent, -1.0), tangent, 2.0, 0x7dd3fc, 0.09, 0.65, 0.3));
       });
 
       [90, 180, 270, 0].forEach(deg => {
-        const dir = getOrbitPos(deg).clone().normalize();
-        seasonsRootGroup.add(createSolidArrow(dir.clone().multiplyScalar(2.6), dir, ORBIT_R - 4.7, 0xfde047, 0.055, 0.5, 0.2));
+        const pos = getOrbitPos(deg);
+        const dist = pos.length();
+        const dir = pos.clone().normalize();
+        seasonsOrbitGroup.add(createSolidArrow(dir.clone().multiplyScalar(2.6), dir, Math.max(1.2, dist - 4.7), 0xfde047, 0.055, 0.5, 0.2));
+      });
+
+      // 標示「近日點 (約 1/3)」與「遠日點 (約 7/4)」
+      [
+        { deg: PERIHELION_DEG, label: '近日點 (約1/3)', color: '#fb923c', border: 'rgba(251,146,60,0.85)' },
+        { deg: PERIHELION_DEG + 180, label: '遠日點 (約7/4)', color: '#7dd3fc', border: 'rgba(125,211,252,0.85)' }
+      ].forEach(apsis => {
+        const p = getOrbitPos(apsis.deg);
+        const dot = new THREE.Mesh(
+          new THREE.SphereGeometry(0.22, 14, 14),
+          new THREE.MeshBasicMaterial({ color: apsis.color })
+        );
+        dot.position.copy(p);
+        seasonsOrbitGroup.add(dot);
+        const lbl = createTextSprite(apsis.label, { fontSize: 22, color: apsis.color, borderColor: apsis.border, scale: 1.55 });
+        lbl.position.copy(p).add(new THREE.Vector3(0, -1.05, 0));
+        seasonsOrbitGroup.add(lbl);
       });
 
       buildStaticSolsticeEarths();
     }
 
     function buildStaticSolsticeEarths() {
-      staticEarthTiltGroups.forEach(item => seasonsRootGroup.remove(item.holder));
       staticEarthTiltGroups = [];
       seasonsStaticEarthMeshes = [];
       const eps = getEffectiveTilt() * DEG2RAD;
@@ -1315,7 +1363,8 @@
         { deg: 0, title: '冬至 12/22', color: '#38bdf8' }
       ].forEach(node => {
         const holder = new THREE.Group();
-        holder.position.copy(getOrbitPos(node.deg));
+        const nodePos = getOrbitPos(node.deg);
+        holder.position.copy(nodePos);
         const revAxis = new THREE.Line(
           new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, -SEASON_EARTH_R * 1.45, 0), new THREE.Vector3(0, SEASON_EARTH_R * 1.65, 0)]),
           new THREE.LineDashedMaterial({ color: 0x94a3b8, dashSize: 0.2, gapSize: 0.16, transparent: true, opacity: 0.6 })
@@ -1328,7 +1377,6 @@
         holder.add(tiltGrp);
         tiltGrp.add(new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, SEASON_EARTH_R * 2.9, 12), new THREE.MeshBasicMaterial({ color: 0xe2e8f0 })));
 
-        const nodePos = getOrbitPos(node.deg);
         const nodeSunDir = nodePos.clone().negate().normalize();
         const earthMesh = new THREE.Mesh(
           new THREE.SphereGeometry(SEASON_EARTH_R, 42, 32),
@@ -1343,7 +1391,7 @@
         lbl.position.set(0, SEASON_EARTH_R + 1.45, 0);
         holder.add(lbl);
 
-        seasonsRootGroup.add(holder);
+        seasonsOrbitGroup.add(holder);
         staticEarthTiltGroups.push({ deg: node.deg, holder, tiltGrp, earthMesh, lbl });
       });
     }
@@ -1398,7 +1446,8 @@
       seasonsDynamicGroup.add(activeHolder);
 
       const rayDir = activePos.clone().normalize();
-      seasonsDynamicGroup.add(createSolidArrow(rayDir.clone().multiplyScalar(2.35), rayDir, ORBIT_R - 2.35 - SEASON_EARTH_R * 1.08, 0xffa500, 0.1, 0.7, 0.3));
+      const activeDist = activePos.length();
+      seasonsDynamicGroup.add(createSolidArrow(rayDir.clone().multiplyScalar(2.35), rayDir, Math.max(0.8, activeDist - 2.35 - SEASON_EARTH_R * 1.08), 0xffa500, 0.1, 0.7, 0.3));
     }
 
     // -------------------------------------------------------------------------
@@ -2257,6 +2306,10 @@
       document.getElementById('scard-title').textContent = `${dateInfo.name}（約 ${dateInfo.dateStr}）`;
       const subDir = state.dec > 0.1 ? `北緯 ${state.dec.toFixed(1)}°` : state.dec < -0.1 ? `南緯 ${Math.abs(state.dec).toFixed(1)}°` : '赤道 0°';
       document.getElementById('scard-subsolar').textContent = state.zeroTilt ? '赤道 0°（無傾斜）' : subDir;
+      const realDistAU = getOrbitRadiusAU(state.orbitDeg, REAL_ECCENTRICITY);
+      const apsisNote = realDistAU < 0.99 ? '（近近日點・較近）' : realDistAU > 1.01 ? '（近遠日點・較遠）' : '';
+      const distEl = document.getElementById('scard-dist');
+      if (distEl) distEl.textContent = `${realDistAU.toFixed(3)} AU${apsisNote}`;
       document.getElementById('scard-noon-alt').textContent = `${Math.max(0, solarData.noonAlt).toFixed(1)}°`;
       document.getElementById('scard-daylen').textContent = dayLenStr;
       document.getElementById('scard-rise').textContent = riseTxt;
@@ -2538,6 +2591,14 @@
       });
       document.getElementById('chk-moon-tilt').addEventListener('change', e => {
         state.useMoonInclination = e.target.checked;
+        updateAll(true);
+      });
+      document.getElementById('chk-exaggerate-orbit').addEventListener('change', e => {
+        state.exaggerateOrbit = e.target.checked;
+        rebuildSeasonsOrbitGeometry();
+        if (state.focusLayer === 'seasons' && (state.seasonPreset === 'direct' || state.seasonPreset === 'follow')) {
+          setSeasonCameraPreset(state.seasonPreset);
+        }
         updateAll(true);
       });
 
