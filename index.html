@@ -371,26 +371,36 @@
             ▶ 播放自轉
           </button>
 
-          <button id="btn-sunrise" class="shrink-0 min-h-[40px] px-2.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/70 text-emerald-200 font-bold text-xs transition">
-            🌅 日出
-          </button>
-          <button id="btn-noon" class="shrink-0 min-h-[40px] px-2.5 rounded-xl bg-amber-500/25 hover:bg-amber-500/35 border border-amber-400/75 text-amber-200 font-bold text-xs transition">
-            ☀️ 正午
-          </button>
-          <button id="btn-sunset" class="shrink-0 min-h-[40px] px-2.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/70 text-rose-200 font-bold text-xs transition">
-            🌇 日落
-          </button>
+          <div id="bar-solar-time-btns" data-modes="solar" class="flex items-center gap-1.5 shrink-0">
+            <button id="btn-sunrise" class="shrink-0 min-h-[40px] px-2.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/70 text-emerald-200 font-bold text-xs transition">
+              🌅 日出
+            </button>
+            <button id="btn-noon" class="shrink-0 min-h-[40px] px-2.5 rounded-xl bg-amber-500/25 hover:bg-amber-500/35 border border-amber-400/75 text-amber-200 font-bold text-xs transition">
+              ☀️ 正午
+            </button>
+            <button id="btn-sunset" class="shrink-0 min-h-[40px] px-2.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/70 text-rose-200 font-bold text-xs transition">
+              🌇 日落
+            </button>
+          </div>
 
-          <!-- 節氣快捷鍵 -->
-          <div id="bar-season-shortcuts" class="flex items-center gap-1.5 shrink-0">
+          <!-- 節氣快捷鍵（日出日落／四季模式） -->
+          <div id="bar-season-shortcuts" data-modes="solar seasons" class="flex items-center gap-1.5 shrink-0">
             <button data-orbit-deg="180" class="orbit-shortcut-btn min-h-[40px] px-2.5 rounded-xl bg-amber-500/25 border border-amber-400/75 text-amber-200 font-bold text-xs transition">夏至</button>
             <button data-orbit-deg="90" class="orbit-shortcut-btn min-h-[40px] px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-emerald-200 font-semibold text-xs transition">春分</button>
             <button data-orbit-deg="270" class="orbit-shortcut-btn min-h-[40px] px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-sky-200 font-semibold text-xs transition">秋分</button>
             <button data-orbit-deg="0" class="orbit-shortcut-btn min-h-[40px] px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-cyan-200 font-semibold text-xs transition">冬至</button>
           </div>
 
-          <!-- 桌機常駐快速時間滑桿 -->
-          <div class="hidden xl:flex items-center gap-2 px-2.5 min-w-[190px] bg-slate-900/90 border border-slate-800 rounded-xl min-h-[40px]">
+          <!-- 月相快捷鍵（月相模式） -->
+          <div id="bar-lunar-shortcuts" data-modes="lunar" class="hidden items-center gap-1.5 shrink-0">
+            <button type="button" data-moon-age="0" class="moon-preset-link min-h-[40px] px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-sky-200 font-semibold text-xs transition">🌑 朔</button>
+            <button type="button" data-moon-age="7.38" class="moon-preset-link min-h-[40px] px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-sky-200 font-semibold text-xs transition">🌓 上弦</button>
+            <button type="button" data-moon-age="14.77" class="moon-preset-link min-h-[40px] px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-amber-200 font-semibold text-xs transition">🌕 望</button>
+            <button type="button" data-moon-age="22.15" class="moon-preset-link min-h-[40px] px-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-sky-200 font-semibold text-xs transition">🌗 下弦</button>
+          </div>
+
+          <!-- 桌機常駐快速時間滑桿（日出日落／月相模式） -->
+          <div id="bar-quick-time-wrap" data-modes="solar lunar" data-flex-xl="true" class="hidden xl:flex items-center gap-2 px-2.5 min-w-[190px] bg-slate-900/90 border border-slate-800 rounded-xl min-h-[40px]">
             <span class="text-[11px] text-slate-400 shrink-0">時間</span>
             <input id="time-slider-quick" type="range" min="0" max="24" step="0.02" value="12" />
           </div>
@@ -417,13 +427,13 @@
             <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-900/85 p-2 rounded-xl border border-slate-800">
               <div class="flex items-center gap-1.5 flex-wrap">
                 <span class="text-xs text-slate-400 font-medium">自動播放：</span>
-                <button data-anim="rotation" class="anim-mode-btn min-h-[34px] px-2.5 rounded-lg bg-amber-500/25 border border-amber-400/75 text-amber-200 text-xs font-bold">
+                <button data-anim="rotation" data-modes="solar lunar" class="anim-mode-btn min-h-[34px] px-2.5 rounded-lg bg-amber-500/25 border border-amber-400/75 text-amber-200 text-xs font-bold">
                   地球自轉（一日升落）
                 </button>
-                <button data-anim="year" class="anim-mode-btn min-h-[34px] px-2.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 text-xs font-medium">
+                <button data-anim="year" data-modes="solar seasons" class="anim-mode-btn min-h-[34px] px-2.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 text-xs font-medium">
                   地球公轉（四季變化）
                 </button>
-                <button data-anim="orbit" class="anim-mode-btn min-h-[34px] px-2.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 text-xs font-medium">
+                <button data-anim="orbit" data-modes="lunar" class="anim-mode-btn min-h-[34px] px-2.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 text-xs font-medium">
                   月球公轉（一月盈虧）
                 </button>
               </div>
@@ -438,9 +448,9 @@
               </div>
             </div>
 
-            <!-- 滑桿 1 & 2：地方太陽時 & 公轉日期 -->
+            <!-- 模式專屬變因滑桿區（自動依焦點模式隱藏無關變因） -->
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <div class="bg-slate-900/80 p-2.5 rounded-xl border border-slate-800 space-y-1.5">
+              <div id="card-time-slider" data-modes="solar lunar" class="bg-slate-900/80 p-2.5 rounded-xl border border-slate-800 space-y-1.5">
                 <div class="flex items-center justify-between text-xs">
                   <span class="text-slate-300 font-medium">地方太陽時（00:00–24:00）</span>
                   <strong id="drawer-time-text" class="text-amber-300">12:00 (正午)</strong>
@@ -454,7 +464,7 @@
                 </div>
               </div>
 
-              <div class="bg-slate-900/80 p-2.5 rounded-xl border border-slate-800 space-y-1.5">
+              <div id="card-orbit-slider" data-modes="solar seasons" class="bg-slate-900/80 p-2.5 rounded-xl border border-slate-800 space-y-1.5">
                 <div class="flex items-center justify-between text-xs">
                   <span class="text-slate-300 font-medium">公轉日期 / 節氣（0–365日）</span>
                   <strong id="drawer-orbit-text" class="text-emerald-300">約 6/21・夏至</strong>
@@ -467,11 +477,22 @@
                   <span>9/23秋分</span>
                 </div>
               </div>
-            </div>
 
-            <!-- 滑桿 3 & 4：觀測者緯度 & 月齡 -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <div class="bg-slate-900/80 p-2.5 rounded-xl border border-slate-800 space-y-1.5">
+              <div id="card-moon-slider" data-modes="lunar" class="bg-slate-900/80 p-2.5 rounded-xl border border-slate-800 space-y-1.5">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-slate-300 font-medium">月齡與月相（0–29.53天）</span>
+                  <strong id="drawer-moon-text" class="text-sky-300">7.4天・上弦月</strong>
+                </div>
+                <input id="moon-slider" class="moon-slider" type="range" min="0" max="29.53" step="0.05" value="7.38" />
+                <div class="flex justify-between text-[10px] text-slate-400">
+                  <button type="button" data-moon-age="0" class="moon-preset-link hover:text-sky-300">朔（初一新月）</button>
+                  <button type="button" data-moon-age="7.38" class="moon-preset-link hover:text-sky-300">上弦（初七）</button>
+                  <button type="button" data-moon-age="14.77" class="moon-preset-link hover:text-sky-300">望（十五滿月）</button>
+                  <button type="button" data-moon-age="22.15" class="moon-preset-link hover:text-sky-300">下弦（廿二）</button>
+                </div>
+              </div>
+
+              <div id="card-lat-slider" data-modes="solar seasons lunar" class="bg-slate-900/80 p-2.5 rounded-xl border border-slate-800 space-y-1.5">
                 <div class="flex items-center justify-between text-xs">
                   <span class="text-slate-300 font-medium">觀測者緯度 (φ)</span>
                   <strong id="drawer-lat-text" class="text-sky-300">23.5°N (北回歸線)</strong>
@@ -485,54 +506,40 @@
                   <span>85°N</span>
                 </div>
               </div>
-
-              <div class="bg-slate-900/80 p-2.5 rounded-xl border border-slate-800 space-y-1.5">
-                <div class="flex items-center justify-between text-xs">
-                  <span class="text-slate-300 font-medium">月齡與月相（0–29.53天）</span>
-                  <strong id="drawer-moon-text" class="text-sky-300">7.4天・上弦月</strong>
-                </div>
-                <input id="moon-slider" class="moon-slider" type="range" min="0" max="29.53" step="0.05" value="7.38" />
-                <div class="flex justify-between text-[10px] text-slate-400">
-                  <button type="button" data-moon-age="0" class="moon-preset-link hover:text-sky-300">朔（初一新月）</button>
-                  <button type="button" data-moon-age="7.38" class="moon-preset-link hover:text-sky-300">上弦（初七）</button>
-                  <button type="button" data-moon-age="14.77" class="moon-preset-link hover:text-sky-300">望（十五滿月）</button>
-                  <button type="button" data-moon-age="22.15" class="moon-preset-link hover:text-sky-300">下弦（廿二）</button>
-                </div>
-              </div>
             </div>
 
-            <!-- 教學圖層開關 -->
+            <!-- 教學圖層開關（只顯示當前模式有效的開關） -->
             <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-1 text-xs">
-              <label class="inline-flex items-center gap-1.5 cursor-pointer text-amber-300 font-medium min-h-[30px]">
+              <label data-modes="solar" class="inline-flex items-center gap-1.5 cursor-pointer text-amber-300 font-medium min-h-[30px]">
                 <input id="chk-sun-angle-shadow" type="checkbox" checked class="w-4 h-4 accent-amber-400 rounded" />
                 <span>顯示陽光夾角與影子</span>
               </label>
-              <label class="inline-flex items-center gap-1.5 cursor-pointer text-emerald-300 font-medium min-h-[30px]">
+              <label data-modes="solar lunar" class="inline-flex items-center gap-1.5 cursor-pointer text-emerald-300 font-medium min-h-[30px]">
                 <input id="chk-horizon-disk" type="checkbox" checked class="w-4 h-4 accent-emerald-400 rounded" />
                 <span>顯示地表方位盤</span>
               </label>
-              <label class="inline-flex items-center gap-1.5 cursor-pointer text-sky-300 font-medium min-h-[30px]">
+              <label data-modes="seasons" class="inline-flex items-center gap-1.5 cursor-pointer text-sky-300 font-medium min-h-[30px]">
                 <input id="chk-zero-tilt" type="checkbox" class="w-4 h-4 accent-sky-400 rounded" />
                 <span>無傾斜 0° 對照</span>
               </label>
-              <label class="inline-flex items-center gap-1.5 cursor-pointer text-slate-200 font-medium min-h-[30px]">
+              <label data-modes="solar seasons" class="inline-flex items-center gap-1.5 cursor-pointer text-slate-200 font-medium min-h-[30px]">
                 <input id="chk-ref-tracks" type="checkbox" checked class="w-4 h-4 accent-amber-400 rounded" />
                 <span>天球平行對照軌道</span>
               </label>
-              <label class="inline-flex items-center gap-1.5 cursor-pointer text-cyan-300 font-medium min-h-[30px]">
+              <label data-modes="lunar" class="inline-flex items-center gap-1.5 cursor-pointer text-cyan-300 font-medium min-h-[30px]">
                 <input id="chk-moon-tilt" type="checkbox" class="w-4 h-4 accent-cyan-400 rounded" />
                 <span>月球軌道 5.1° 傾角</span>
               </label>
-              <label class="inline-flex items-center gap-1.5 cursor-pointer text-emerald-300 font-medium min-h-[30px]">
+              <label data-modes="seasons" class="inline-flex items-center gap-1.5 cursor-pointer text-emerald-300 font-medium min-h-[30px]">
                 <input id="chk-exaggerate-orbit" type="checkbox" class="w-4 h-4 accent-emerald-400 rounded" />
                 <span>誇張橢圓軌道對照 (e=0.28)</span>
               </label>
             </div>
           </div>
 
-          <!-- 右側：直射判讀說明（佔 4 欄） -->
+          <!-- 右側：模式專屬教學重點卡（佔 4 欄） -->
           <div class="lg:col-span-4 bg-slate-900/85 p-3 rounded-xl border border-slate-800 flex flex-col justify-between space-y-2 text-xs leading-relaxed">
-            <div class="space-y-1.5">
+            <div data-modes="solar" class="space-y-1.5">
               <h2 class="font-bold text-amber-300 text-xs sm:text-sm flex items-center gap-1.5">
                 <span>🧍</span> 如何從小人辨識「直射頭頂」？
               </h2>
@@ -546,6 +553,29 @@
               <div id="drawer-shadow-live" class="text-[11px] font-semibold text-amber-200 bg-slate-950/75 px-2.5 py-1 rounded-lg border border-slate-800">
                 目前狀態：直射頭頂 90°，幾乎無影
               </div>
+            </div>
+
+            <div data-modes="seasons" class="hidden space-y-1.5">
+              <h2 class="font-bold text-emerald-300 text-xs sm:text-sm flex items-center gap-1.5">
+                <span>🍂</span> 四季變化關鍵觀念
+              </h2>
+              <p class="text-slate-300">
+                • <strong>四季主因是地軸傾斜 23.5°</strong>（指向北極星不變），造成太陽直射緯度在南北回歸線間來回移動。<br/>
+                • <strong>破除距離迷思</strong>：1 月初近日點離太陽最近（0.983 AU）反而是北半球冬天；7 月初遠日點離太陽最遠（1.017 AU）反而是夏天。
+              </p>
+              <p class="text-[11px] text-emerald-300/90">
+                可勾選「無傾斜 0° 對照」與「誇張橢圓軌道」做課堂對照。
+              </p>
+            </div>
+
+            <div data-modes="lunar" class="hidden space-y-1.5">
+              <h2 class="font-bold text-sky-300 text-xs sm:text-sm flex items-center gap-1.5">
+                <span>🌓</span> 月相盈虧與升落觀測重點
+              </h2>
+              <p class="text-slate-300">
+                • <strong>亮面恆朝太陽</strong>：金色箭頭指示太陽方向，同一天內盈虧比例不變，但隨月亮東升西落，地面仰望的亮面傾斜角會自然轉動。<br/>
+                • <strong>升落規律</strong>：上弦月約正午月出、傍晚 18:00 上中天、午夜月落；滿月則傍晚月出、午夜上中天、清晨月落。
+              </p>
             </div>
             <div class="pt-1.5 border-t border-slate-800 flex items-center justify-between text-[11px] text-slate-400">
               <span id="drawer-daylen-text">晝長 13時27分</span>
@@ -2427,6 +2457,19 @@
       }
     }
 
+    function syncModeControls(layer) {
+      document.querySelectorAll('[data-modes]').forEach(el => {
+        const allowed = el.dataset.modes.split(' ').includes(layer);
+        if (el.dataset.flexXl === 'true') {
+          el.classList.toggle('xl:flex', allowed);
+          el.classList.add('hidden');
+        } else {
+          el.classList.toggle('hidden', !allowed);
+          if (el.id === 'bar-lunar-shortcuts') el.classList.toggle('flex', allowed);
+        }
+      });
+    }
+
     function setAnimMode(mode) {
       state.animMode = mode;
       document.querySelectorAll('.anim-mode-btn').forEach(x => {
@@ -2434,6 +2477,7 @@
           ? 'anim-mode-btn min-h-[34px] px-2.5 rounded-lg bg-amber-500/25 border border-amber-400/75 text-amber-200 text-xs font-bold'
           : 'anim-mode-btn min-h-[34px] px-2.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 text-xs font-medium';
       });
+      syncModeControls(state.focusLayer);
       updatePlayButtonLabel();
     }
 
@@ -2449,8 +2493,9 @@
       const isSeasons = layer === 'seasons';
       const isLunar = layer === 'lunar';
 
-      // 切換焦點模式時自動連動對應的自動播放模式，避免按下播放沒有明顯反應
+      // 切換焦點模式時自動連動對應的自動播放模式與專屬變因控制項
       setAnimMode(isSeasons ? 'year' : isLunar ? 'orbit' : 'rotation');
+      syncModeControls(layer);
 
       document.getElementById('season-view-btns').classList.toggle('hidden', !isSeasons);
       document.getElementById('season-view-btns').classList.toggle('flex', isSeasons);
@@ -2692,6 +2737,7 @@
       initGroundScene();
       bindEvents();
       setAnimMode('rotation');
+      syncModeControls(state.focusLayer);
       updateAll(true);
       setDrawerOpen(false);
       syncLayoutVars();
