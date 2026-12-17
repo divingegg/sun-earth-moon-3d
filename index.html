@@ -267,14 +267,6 @@
             👀 面向南方仰望
           </button>
         </div>
-        <div id="eclipse-ground-btns" class="hidden pointer-events-auto items-center gap-1 flex-wrap">
-          <button data-eclipse-ground="sky" class="eclipse-ground-btn min-h-[32px] px-2 rounded-lg bg-rose-500/25 border border-rose-400/75 text-rose-200 text-[11px] font-semibold transition">
-            🌄 天空實景
-          </button>
-          <button data-eclipse-ground="scope" class="eclipse-ground-btn min-h-[32px] px-2 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-300 text-[11px] font-medium transition">
-            🔭 望遠鏡特寫
-          </button>
-        </div>
       </div>
 
       <!-- 即時月相觀測窗（在「🌓 日地月＋月相」模式下顯示） -->
@@ -854,7 +846,6 @@
       eclipseNodeDeg: 0.0,           // 0°~360° 交點線轉角（0°/180° 為食季，90°/270° 為非食季 ±5.1°）
       eclipseMoonDist: 0.15,         // 0.0 (近地點 36.3萬km) ~ 1.0 (遠地點 40.5萬km)
       eclipseSpacePreset: 'side',    // 'side' | 'top' | 'shadow'
-      eclipseGroundView: 'sky',      // 'sky' | 'scope'
       eclipseShowCones: true,
       eclipseShowGuides: true
     };
@@ -3223,10 +3214,9 @@
       ctx.save();
       ctx.scale(dpr, dpr);
 
-      const isScope = state.eclipseGroundView === 'scope';
       const cx = w * 0.5;
-      const cy = isScope ? h * 0.48 : h * 0.44;
-      const baseUnit = Math.min(w, h) * (isScope ? 0.145 : 0.105);
+      const cy = h * 0.44;
+      const baseUnit = Math.min(w, h) * 0.105;
 
       if (diag.groundMode === 'transit') {
         // ==================== 完整公轉過渡畫面（天空隨日月夾角平滑由白晝/晨昏漸變至夜晚） ====================
@@ -3250,7 +3240,7 @@
         }
 
         const tCy = h * 0.46;
-        const tR = Math.min(w, h) * (isScope ? 0.12 : 0.09);
+        const tR = Math.min(w, h) * 0.09;
         const my = tCy - (diag.moonLatDeg / 5.1) * tR * 1.65;
 
         if (state.eclipseShowGuides) {
@@ -3299,23 +3289,18 @@
           : Math.pow(clamp(diag.obscuration, 0, 1), 1.65) * 0.82;
 
         const grad = ctx.createLinearGradient(0, 0, 0, h);
-        if (isScope) {
-          grad.addColorStop(0, '#03060f');
-          grad.addColorStop(1, '#080e1d');
-        } else {
-          const topR = lerpNum(26, 5, darkT), topG = lerpNum(98, 9, darkT), topB = lerpNum(188, 26, darkT);
-          const midR = lerpNum(88, 16, darkT), midG = lerpNum(164, 24, darkT), midB = lerpNum(232, 52, darkT);
-          const botR = lerpNum(188, 72, darkT), botG = lerpNum(222, 42, darkT), botB = lerpNum(248, 56, darkT);
-          grad.addColorStop(0, rgbStr(topR, topG, topB));
-          grad.addColorStop(0.68, rgbStr(midR, midG, midB));
-          grad.addColorStop(1, rgbStr(botR, botG, botB));
-        }
+        const topR = lerpNum(26, 5, darkT), topG = lerpNum(98, 9, darkT), topB = lerpNum(188, 26, darkT);
+        const midR = lerpNum(88, 16, darkT), midG = lerpNum(164, 24, darkT), midB = lerpNum(232, 52, darkT);
+        const botR = lerpNum(188, 72, darkT), botG = lerpNum(222, 42, darkT), botB = lerpNum(248, 56, darkT);
+        grad.addColorStop(0, rgbStr(topR, topG, topB));
+        grad.addColorStop(0.68, rgbStr(midR, midG, midB));
+        grad.addColorStop(1, rgbStr(botR, botG, botB));
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, w, h);
 
         // 日全食或深偏食時浮現星點
-        if (isScope || darkT > 0.45) {
-          const starAlpha = isScope ? 0.7 : clamp((darkT - 0.45) / 0.55, 0, 1);
+        if (darkT > 0.45) {
+          const starAlpha = clamp((darkT - 0.45) / 0.55, 0, 1);
           ECLIPSE_STARS.forEach(st => {
             ctx.fillStyle = `rgba(226, 232, 240, ${st.a * starAlpha})`;
             ctx.beginPath();
@@ -3457,8 +3442,8 @@
         });
 
         // 月食縮放比例讓地球本影、半影與 ±5.1° 上下滿月都完整呈現在安全視區內
-        const lunarCy = isScope ? h * 0.48 : h * 0.47;
-        const lunarUnit = Math.min(w, h) * (isScope ? 0.052 : 0.042);
+        const lunarCy = h * 0.47;
+        const lunarUnit = Math.min(w, h) * 0.042;
         const rMoon = lunarUnit * diag.rMoon;
         const rUmbra = lunarUnit * diag.rUmbra;
         const rPenumbra = lunarUnit * diag.rPenumbra;
@@ -3546,27 +3531,18 @@
         ctx.restore();
       }
 
-      // 6. 地面實景模式：底部柔和山巒剪影與仰望小人
-      if (!isScope) {
-        const horizY = h - 78;
-        ctx.fillStyle = '#070b14';
-        ctx.beginPath();
-        ctx.moveTo(0, h);
-        ctx.lineTo(0, horizY + 14);
-        ctx.quadraticCurveTo(w * 0.18, horizY - 12, w * 0.36, horizY + 10);
-        ctx.quadraticCurveTo(w * 0.56, horizY + 24, w * 0.78, horizY - 6);
-        ctx.quadraticCurveTo(w * 0.92, horizY - 16, w, horizY + 8);
-        ctx.lineTo(w, h);
-        ctx.closePath();
-        ctx.fill();
-      } else {
-        // 望遠鏡特寫十字準星框
-        ctx.strokeStyle = 'rgba(148, 163, 184, 0.18)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.arc(cx, cy, Math.min(w, h) * 0.38, 0, Math.PI * 2);
-        ctx.stroke();
-      }
+      // 6. 地面實景：底部柔和山巒剪影
+      const horizY = h - 78;
+      ctx.fillStyle = '#070b14';
+      ctx.beginPath();
+      ctx.moveTo(0, h);
+      ctx.lineTo(0, horizY + 14);
+      ctx.quadraticCurveTo(w * 0.18, horizY - 12, w * 0.36, horizY + 10);
+      ctx.quadraticCurveTo(w * 0.56, horizY + 24, w * 0.78, horizY - 6);
+      ctx.quadraticCurveTo(w * 0.92, horizY - 16, w, horizY + 8);
+      ctx.lineTo(w, h);
+      ctx.closePath();
+      ctx.fill();
 
       ctx.restore();
     }
@@ -3942,8 +3918,6 @@
       document.getElementById('eclipse-ground-overlay').classList.toggle('hidden', !isEclipse);
       document.getElementById('ground-3d-view-btns').classList.toggle('hidden', isEclipse);
       document.getElementById('ground-3d-view-btns').classList.toggle('flex', !isEclipse);
-      document.getElementById('eclipse-ground-btns').classList.toggle('hidden', !isEclipse);
-      document.getElementById('eclipse-ground-btns').classList.toggle('flex', isEclipse);
 
       const gBadge = document.getElementById('ground-title-badge');
       if (gBadge) {
@@ -4035,15 +4009,6 @@
       document.querySelectorAll('.eclipse-view-btn').forEach(b => b.addEventListener('click', () => setEclipseCameraPreset(b.dataset.eclipseView)));
       document.querySelectorAll('.space-view-btn').forEach(b => b.addEventListener('click', () => setSpaceCameraPreset(b.dataset.spaceView)));
       document.querySelectorAll('.ground-view-btn').forEach(b => b.addEventListener('click', () => setGroundCameraPreset(b.dataset.groundView)));
-      document.querySelectorAll('.eclipse-ground-btn').forEach(b => b.addEventListener('click', () => {
-        state.eclipseGroundView = b.dataset.eclipseGround;
-        document.querySelectorAll('.eclipse-ground-btn').forEach(btn => {
-          btn.className = btn.dataset.eclipseGround === state.eclipseGroundView
-            ? 'eclipse-ground-btn min-h-[32px] px-2 rounded-lg bg-rose-500/25 border border-rose-400/75 text-rose-200 text-[11px] font-semibold transition'
-            : 'eclipse-ground-btn min-h-[32px] px-2 rounded-lg bg-slate-900/90 hover:bg-slate-800 border border-slate-700 text-slate-300 text-[11px] font-medium transition';
-        });
-        if (state.focusLayer === 'eclipse') renderEclipseGround2D(computeEclipseDiagnostics());
-      }));
       document.querySelectorAll('.eclipse-preset-btn').forEach(b => b.addEventListener('click', () => {
         state.isPlaying = false; updatePlayButtonLabel();
         applyEclipsePreset(b.dataset.eclipsePreset);
